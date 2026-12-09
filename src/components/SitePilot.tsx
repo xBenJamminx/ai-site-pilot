@@ -1,15 +1,14 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, MessageCircle, Sparkles, Volume2, VolumeX, Maximize2, Minimize2, Minus, GripVertical, RotateCcw } from 'lucide-react';
+import { X, MessageCircle, Sparkles, Volume2, VolumeX, Minus, GripVertical, RotateCcw, Square, Download, Loader2, Bot } from 'lucide-react';
 import { useChat } from '../hooks/useChat';
 import { useSpeech } from '../hooks/useSpeech';
 import { ChatMessage } from './ChatMessage';
 import { ChatInput } from './ChatInput';
 import { Suggestions } from './Suggestions';
-import type { SitePilotProps, ChatMessage as ChatMessageType, AccentPreset } from '../types';
+import type { SitePilotProps, ChatMessage as ChatMessageType, AccentPreset, PanelSize } from '../types';
 
 // Accent color presets (HSL values)
 const ACCENT_PRESETS: Record<AccentPreset, { h: number; s: number; l: number }> = {
@@ -23,6 +22,12 @@ const ACCENT_PRESETS: Record<AccentPreset, { h: number; s: number; l: number }> 
   orange: { h: 25, s: 95, l: 53 },
 };
 
+// Panel size classes for CSS-based sizing (like Five Points)
+const SIZE_CLASSES: Record<PanelSize, string> = {
+  normal: 'pilot-size-normal',
+  expanded: 'pilot-size-expanded',
+  fullscreen: 'pilot-size-fullscreen',
+};
 // Convert hex color to HSL
 function hexToHSL(hex: string): { h: number; s: number; l: number } | null {
   const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
@@ -58,25 +63,6 @@ function hexToHSL(hex: string): { h: number; s: number; l: number } | null {
   return { h: Math.round(h * 360), s: Math.round(s * 100), l: Math.round(l * 100) };
 }
 
-/**
- * SitePilot - AI chat widget that can control and navigate your website
- *
- * @example
- * ```tsx
- * import { SitePilot } from 'ai-site-pilot';
- *
- * <SitePilot
- *   apiEndpoint="/api/chat"
- *   suggestions={[
- *     { text: 'Show me products', icon: '🛍️' },
- *     { text: 'Help me find...', icon: '🔍' },
- *   ]}
- *   onToolCall={(name, args) => {
- *     // Handle tool execution
- *   }}
- * />
- * ```
- */
 export function SitePilot({
   apiEndpoint,
   theme = {},
@@ -88,6 +74,8 @@ export function SitePilot({
   placeholder = 'Type a message...',
   welcomeMessage = "Hi! I'm here to help you navigate and explore. What would you like to know?",
   className = '',
+  title = 'AI Assistant',
+  subtitle = 'Ready to help',
 }: SitePilotProps) {
   const {
     position = 'bottom-right',
@@ -103,9 +91,7 @@ export function SitePilot({
     assistantMessageBg,
   } = theme;
 
-  // Resolve accent color to HSL values
   const resolveAccentHSL = (): { h: number; s: number; l: number } | null => {
-    // Priority: accentColor (custom) > accent (preset)
     if (accentColor) {
       return hexToHSL(accentColor);
     }
@@ -125,23 +111,18 @@ export function SitePilot({
     minimize: showMinimize = false,
     draggable = false,
     clearChat: showClearChat = false,
+    summary: showSummary = false,
+    exportChat: showExport = false,
   } = features;
 
   const [isOpen, setIsOpen] = useState(defaultOpen);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [panelSize, setPanelSize] = useState<PanelSize>('normal');
   const [showSuggestions, setShowSuggestions] = useState(true);
-  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isSummarizing, setIsSummarizing] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const dragConstraintsRef = useRef<HTMLDivElement>(null);
-
-  // Set up portal container for fullscreen mode (renders outside any transform context)
-  useEffect(() => {
-    setPortalContainer(document.body);
-  }, []);
-
-  // Initial welcome message
   const initialMessages: ChatMessageType[] = welcomeMessage
     ? [
         {
@@ -185,12 +166,10 @@ export function SitePilot({
     },
   });
 
-  // Scroll to bottom when messages change
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isOpen]);
 
-  // Speak assistant messages when TTS is enabled
   useEffect(() => {
     if (!ttsEnabled) return;
 
@@ -220,166 +199,197 @@ export function SitePilot({
     setShowSuggestions(true);
   }, [clearMessages]);
 
-  // Position classes
-  const positionClasses = {
-    'bottom-right': 'bottom-24 right-6 md:right-8',
-    'bottom-left': 'bottom-24 left-6 md:left-8',
-    'top-right': 'top-24 right-6 md:right-8',
-    'top-left': 'top-24 left-6 md:left-8',
-  };
+  const handleSummarize = useCallback(async () => {
+    if (messages.length < 2 || isSummarizing) return;
+    setIsSummarizing(true);
+    sendMessage('Please provide a brief summary of our conversation so far.');
+    setIsSummarizing(false);
+  }, [messages.length, isSummarizing, sendMessage]);
+  const handleExport = useCallback(() => {
+    const markdown = messages.map(msg => {
+      const role = msg.role === 'user' ? 'You' : 'Assistant';
+      const time = msg.timestamp.toLocaleTimeString();
+      return '## ' + role + ' (' + time + ')\n\n' + msg.content + '\n';
+    }).join('\n---\n\n');
+
+    const blob = new Blob([markdown], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'chat-' + new Date().toISOString().slice(0, 10) + '.md';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, [messages]);
 
   const buttonPositionClasses = {
-    'bottom-right': 'bottom-6 right-6 md:right-8',
-    'bottom-left': 'bottom-6 left-6 md:left-8',
-    'top-right': 'top-6 right-6 md:right-8',
-    'top-left': 'top-6 left-6 md:left-8',
+    'bottom-right': 'bottom-4 right-4',
+    'bottom-left': 'bottom-4 left-4',
+    'top-right': 'top-4 right-4',
+    'top-left': 'top-4 left-4',
   };
 
-  // CSS custom properties for theming
   const cssVars = {
-    '--pilot-radius': `${borderRadius}px`,
-    // Set HSL components for accent color (this is what the CSS uses)
+    '--pilot-radius': borderRadius + 'px',
     ...(accentHSL && {
       '--pilot-accent-h': accentHSL.h,
-      '--pilot-accent-s': `${accentHSL.s}%`,
-      '--pilot-accent-l': `${accentHSL.l}%`,
+      '--pilot-accent-s': accentHSL.s + '%',
+      '--pilot-accent-l': accentHSL.l + '%',
     }),
     ...(accentColorDark && { '--pilot-accent-dark': accentColorDark }),
-    ...(backgroundColor && { '--pilot-bg': backgroundColor, '--pilot-bg-95': `${backgroundColor}f2` }),
+    ...(backgroundColor && { '--pilot-bg': backgroundColor, '--pilot-bg-95': backgroundColor + 'f2' }),
     ...(textColor && { '--pilot-text': textColor }),
     ...(textMutedColor && { '--pilot-text-muted': textMutedColor }),
     ...(borderColor && { '--pilot-border': borderColor }),
     ...(userMessageBg && { '--pilot-user-bg': userMessageBg }),
     ...(assistantMessageBg && { '--pilot-assistant-bg': assistantMessageBg }),
   } as React.CSSProperties;
-
-  // The chat panel content
   const chatPanel = (
     <motion.div
       initial={{ opacity: 0, y: 20, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 20, scale: 0.95 }}
       transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-      className={`fixed pilot-panel flex flex-col shadow-2xl z-[200] transition-all duration-300 ${
-        isFullscreen
-          ? 'inset-4 md:inset-8'
-          : `${positionClasses[position]} w-[calc(100%-48px)] md:w-[400px] h-[520px]`
-      }`}
-      style={{ borderRadius: `${borderRadius}px`, ...cssVars } as React.CSSProperties}
+      className={'fixed pilot-panel flex flex-col shadow-2xl z-[200] transition-all duration-300 ' + SIZE_CLASSES[panelSize]}
+      style={{ borderRadius: panelSize === 'fullscreen' ? undefined : borderRadius + 'px', ...cssVars } as React.CSSProperties}
     >
-            {/* Header */}
-            <div className="px-5 py-4 pilot-border-bottom flex justify-between items-center">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 pilot-avatar rounded-xl flex items-center justify-center shadow-lg">
-                  <Sparkles className="w-5 h-5 text-white" />
-                </div>
-                <div>
-                  <div className="font-semibold pilot-text text-sm">AI Assistant</div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 pilot-status-dot rounded-full animate-pulse" />
-                    <span className="text-[10px] pilot-text-muted">Ready to help</span>
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center gap-1">
-                {tts && (
-                  <button
-                    onClick={() => setTtsEnabled(!ttsEnabled)}
-                    className={`p-2 rounded-lg transition-colors ${
-                      ttsEnabled ? 'pilot-button-active' : 'pilot-button-inactive'
-                    }`}
-                    title={ttsEnabled ? 'Disable voice' : 'Enable voice'}
-                  >
-                    {ttsEnabled ? (
-                      <Volume2 className="w-4 h-4" />
-                    ) : (
-                      <VolumeX className="w-4 h-4" />
-                    )}
-                  </button>
-                )}
-                {showClearChat && (
-                  <button
-                    onClick={handleClearChat}
-                    className="p-2 rounded-lg transition-colors pilot-button-inactive"
-                    title="Clear chat"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                  </button>
-                )}
-                {fullscreen && (
-                  <button
-                    onClick={() => setIsFullscreen(!isFullscreen)}
-                    className="p-2 rounded-lg transition-colors pilot-button-inactive"
-                    title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-                  >
-                    {isFullscreen ? (
-                      <Minimize2 className="w-4 h-4" />
-                    ) : (
-                      <Maximize2 className="w-4 h-4" />
-                    )}
-                  </button>
-                )}
-                {showMinimize && (
-                  <button
-                    onClick={() => setIsOpen(false)}
-                    className="p-2 rounded-lg transition-colors pilot-button-inactive"
-                    title="Minimize"
-                  >
-                    <Minus className="w-4 h-4" />
-                  </button>
-                )}
-                <button
-                  onClick={() => setIsOpen(false)}
-                  className="p-2 hover:bg-white/5 rounded-lg transition-colors"
-                >
-                  <X className="w-4 h-4 pilot-text-muted" />
-                </button>
+      {/* Header */}
+      <div className="px-5 py-4 pilot-border-bottom pilot-header-gradient flex justify-between items-center">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 pilot-avatar rounded-xl flex items-center justify-center shadow-lg">
+            <Sparkles className="w-5 h-5 text-white" />
+          </div>
+          <div>
+            <div className="font-semibold pilot-text text-sm">{title}</div>
+            <div className="flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 pilot-status-dot rounded-full animate-pulse" />
+              <span className="text-[10px] pilot-text-muted">{subtitle}</span>
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-1">
+          {fullscreen && (
+            <div className="pilot-size-toggle mr-1">
+              <button
+                onClick={() => setPanelSize('normal')}
+                className={panelSize === 'normal' ? 'pilot-size-active' : 'pilot-size-inactive'}
+                title="Normal size"
+              >
+                <Square className="w-3 h-3" />
+              </button>
+              <button
+                onClick={() => setPanelSize('expanded')}
+                className={panelSize === 'expanded' ? 'pilot-size-active' : 'pilot-size-inactive'}
+                title="Expanded"
+              >
+                <Square className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => setPanelSize('fullscreen')}
+                className={panelSize === 'fullscreen' ? 'pilot-size-active' : 'pilot-size-inactive'}
+                title="Fullscreen"
+              >
+                <Square className="w-4 h-4" />
+              </button>
+            </div>
+          )}          {tts && (
+            <button
+              onClick={() => setTtsEnabled(!ttsEnabled)}
+              className={'pilot-action-button ' + (ttsEnabled ? 'pilot-action-button-active' : '')}
+              title={ttsEnabled ? 'Disable voice' : 'Enable voice'}
+            >
+              {ttsEnabled ? (
+                <Volume2 className="w-4 h-4" />
+              ) : (
+                <VolumeX className="w-4 h-4" />
+              )}
+            </button>
+          )}
+          {showSummary && messages.length >= 2 && (
+            <button
+              onClick={handleSummarize}
+              className={'pilot-action-button ' + (isSummarizing ? 'pilot-action-button-active' : '')}
+              title="Summarize conversation"
+              disabled={isSummarizing}
+            >
+              <Sparkles className="w-4 h-4" />
+            </button>
+          )}
+          {showExport && messages.length > 1 && (
+            <button
+              onClick={handleExport}
+              className="pilot-action-button"
+              title="Export conversation"
+            >
+              <Download className="w-4 h-4" />
+            </button>
+          )}
+          {showClearChat && (
+            <button
+              onClick={handleClearChat}
+              className="pilot-action-button"
+              title="Clear chat"
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
+          )}
+          {showMinimize && (
+            <button
+              onClick={() => setIsOpen(false)}
+              className="pilot-action-button"
+              title="Minimize"
+            >
+              <Minus className="w-4 h-4" />
+            </button>
+          )}
+          <button
+            onClick={() => setIsOpen(false)}
+            className="pilot-action-button"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+      {/* Messages Area */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
+        {messages.map((msg) => (
+          <ChatMessage
+            key={msg.id}
+            message={msg}
+            isStreaming={streamingMessageId === msg.id}
+            isFullscreen={panelSize === 'fullscreen'}
+          />
+        ))}
+
+        {/* Loading indicator - Thinking with spinner */}
+        {isLoading && !streamingMessageId && (
+          <div className="flex gap-3">
+            <div className="w-7 h-7 rounded-full pilot-bot-avatar flex items-center justify-center flex-shrink-0">
+              <Bot className="w-3.5 h-3.5 pilot-text-muted" />
+            </div>
+            <div className="pilot-thinking rounded-xl rounded-tl-sm px-3 py-2">
+              <div className="flex items-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin pilot-accent-text" />
+                <span className="text-sm pilot-text-muted">Thinking...</span>
               </div>
             </div>
+          </div>
+        )}
 
-            {/* Messages Area */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
-              {messages.map((msg) => (
-                <ChatMessage
-                  key={msg.id}
-                  message={msg}
-                  isStreaming={streamingMessageId === msg.id}
-                  isFullscreen={isFullscreen}
-                />
-              ))}
+        {showSuggestionsFeature && suggestions.length > 0 && (
+          <Suggestions
+            suggestions={suggestions}
+            onSelect={handleSuggestionSelect}
+            isVisible={showSuggestions && !isLoading}
+            isFullscreen={panelSize === 'fullscreen'}
+          />
+        )}
 
-              {/* Loading indicator */}
-              {isLoading && !streamingMessageId && (
-                <div className="flex justify-start">
-                  <div className="pilot-loading px-4 py-3 rounded-2xl rounded-bl-md">
-                    <div className="flex gap-1.5">
-                      {[0, 0.15, 0.3].map((delay, i) => (
-                        <motion.span
-                          key={i}
-                          className="w-2 h-2 pilot-loading-dot rounded-full"
-                          animate={{ y: [0, -4, 0] }}
-                          transition={{ duration: 0.6, repeat: Infinity, delay }}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
+        <div ref={messagesEndRef} />
+      </div>
 
-              {/* Suggestions */}
-              {showSuggestionsFeature && suggestions.length > 0 && (
-                <Suggestions
-                  suggestions={suggestions}
-                  onSelect={handleSuggestionSelect}
-                  isVisible={showSuggestions && !isLoading}
-                  isFullscreen={isFullscreen}
-                />
-              )}
-
-              <div ref={messagesEndRef} />
-            </div>
-
-            {/* Input Area */}
+      {/* Input Area */}
       <ChatInput
         value={input}
         onChange={setInput}
@@ -392,23 +402,10 @@ export function SitePilot({
       />
     </motion.div>
   );
-
-  // Wrap panel in draggable container if draggable feature is enabled
   const renderPanel = () => {
     if (!isOpen) return null;
 
-    // Use portal for fullscreen mode (wraps in container with CSS vars)
-    if (isFullscreen && portalContainer) {
-      return createPortal(
-        <div className="pilot-container" style={cssVars}>
-          {chatPanel}
-        </div>,
-        portalContainer
-      );
-    }
-
-    // Draggable wrapper
-    if (draggable && !isFullscreen) {
+    if (draggable && panelSize !== 'fullscreen') {
       return (
         <motion.div
           drag
@@ -417,14 +414,13 @@ export function SitePilot({
           dragMomentum={false}
           onDragStart={() => setIsDragging(true)}
           onDragEnd={() => setIsDragging(false)}
-          className={`fixed ${buttonPositionClasses[position]} z-[200] ${isDragging ? 'cursor-grabbing' : ''}`}
+          className={'fixed ' + buttonPositionClasses[position] + ' z-[200] ' + (isDragging ? 'cursor-grabbing' : '')}
           style={{ touchAction: 'none' }}
         >
-          {/* Drag handle indicator */}
           <div
-            className={`absolute -left-8 top-1/2 -translate-y-1/2 p-1.5 rounded-lg bg-white/10 backdrop-blur border border-white/20 cursor-grab active:cursor-grabbing transition-opacity ${
-              isDragging ? 'opacity-100' : 'opacity-0 hover:opacity-100'
-            }`}
+            className={'absolute -left-8 top-1/2 -translate-y-1/2 p-1.5 rounded-lg bg-white/10 backdrop-blur border border-white/20 cursor-grab active:cursor-grabbing transition-opacity ' +
+              (isDragging ? 'opacity-100' : 'opacity-0 hover:opacity-100')
+            }
           >
             <GripVertical className="w-4 h-4 text-white/60" />
           </div>
@@ -437,18 +433,15 @@ export function SitePilot({
   };
 
   return (
-    <div className={`pilot-container ${className}`} style={cssVars}>
-      {/* Drag constraints for draggable mode */}
+    <div className={'pilot-container ' + className} style={cssVars}>
       {draggable && (
         <div ref={dragConstraintsRef} className="fixed top-0 left-0 -bottom-4 -right-4 pointer-events-none z-40" />
       )}
 
-      {/* Chat Panel */}
       <AnimatePresence>
         {renderPanel()}
       </AnimatePresence>
 
-      {/* Toggle Button */}
       {!isOpen && (
         <motion.button
           onClick={() => setIsOpen(true)}
@@ -456,7 +449,7 @@ export function SitePilot({
           animate={{ opacity: 1, scale: 1 }}
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
-          className={`fixed ${buttonPositionClasses[position]} flex items-center gap-2 pilot-toggle-button px-5 py-3.5 rounded-2xl font-medium shadow-xl transition-shadow z-[200]`}
+          className={'fixed ' + buttonPositionClasses[position] + ' flex items-center gap-2 pilot-toggle-button px-5 py-3.5 rounded-2xl font-medium shadow-xl transition-shadow z-[200]'}
         >
           <MessageCircle className="w-5 h-5" />
           <span className="text-sm hidden sm:inline">Ask AI</span>

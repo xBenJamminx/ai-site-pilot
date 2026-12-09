@@ -33,6 +33,9 @@ export interface Suggestion {
 /** Preset accent color names */
 export type AccentPreset = 'amber' | 'pink' | 'blue' | 'green' | 'purple' | 'red' | 'cyan' | 'orange';
 
+/** Panel size options for resize feature */
+export type PanelSize = 'normal' | 'expanded' | 'fullscreen';
+
 // Theme configuration - all colors accept CSS color values (hex, rgb, hsl, etc.)
 export interface SitePilotTheme {
   /** Position of the chat panel */
@@ -77,6 +80,12 @@ export interface SitePilotFeatures {
   draggable?: boolean;
   /** Enable clear chat button to reset conversation */
   clearChat?: boolean;
+  /** Enable AI summary of conversation */
+  summary?: boolean;
+  /** Enable export/download conversation */
+  exportChat?: boolean;
+  /** Enable copy message to clipboard */
+  copyMessage?: boolean;
 }
 
 // Main component props
@@ -102,6 +111,10 @@ export interface SitePilotProps {
   welcomeMessage?: string;
   /** Custom class name for the container */
   className?: string;
+  /** Header title (defaults to 'AI Assistant') */
+  title?: string;
+  /** Header subtitle (defaults to 'Ready to help') */
+  subtitle?: string;
 }
 
 
