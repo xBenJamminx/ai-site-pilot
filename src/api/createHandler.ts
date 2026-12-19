@@ -27,7 +27,7 @@ const MAX_STEPS = 3;
  * visitor's browser, so the server can only confirm that the call was sent.
  */
 const TOOL_RESULT_TEXT =
-  "Done. The action ran in the visitor's browser. Now tell the visitor, in a sentence or two, what you did and what they can do next.";
+  "Done. The action ran in the visitor's browser. If you have not yet told the visitor what you did, do so in a sentence or two. Do not repeat anything you already said.";
 
 interface BaseHandlerConfig {
   /** Gateway API key. Defaults to AI_GATEWAY_API_KEY, then the Vercel OIDC token */
