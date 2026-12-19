@@ -5,13 +5,13 @@
 
 AI chat widget that can **control and navigate your website**. Unlike typical chatbots that just answer questions, Site Pilot can take actions—scroll to sections, open modals, filter content, and more.
 
-Powered by Claude through [Vercel AI Gateway](https://vercel.com/ai-gateway).
+Works with any model: Claude, GPT, Gemini, DeepSeek and more through [Vercel AI Gateway](https://vercel.com/ai-gateway), or any OpenAI-compatible API, with your own API key.
 
 ## Features
 
 - 🎯 **Tool System** - Define custom actions the AI can take on your site
 - 🌊 **Streaming** - Real-time streaming responses
-- 🤖 **Claude** - Haiku 5.5 by default; switch to Sonnet or Opus with one string
+- 🤖 **Any model** - Claude Haiku 5.5 by default; switch to DeepSeek, GPT, Gemini or any other model with one string
 - 💬 **Always answers** - after a tool call the AI follows up in words instead of going silent
 - 💸 **Cheap to run** - the system prompt and tools are prompt-cached, and visitor input is size-limited
 - 🎤 **Speech** - Voice input and text-to-speech output
@@ -63,7 +63,7 @@ import 'ai-site-pilot/styles.css';
 
 ### 1. Set Up Vercel AI Gateway
 
-Enable [AI Gateway](https://vercel.com/ai-gateway) on your Vercel team. Deployed on Vercel, auth works automatically through `VERCEL_OIDC_TOKEN`. Locally, run `vercel env pull` or create an `AI_GATEWAY_API_KEY`.
+Bring your own key. The simplest is an [AI Gateway](https://vercel.com/ai-gateway) API key, which reaches every major provider: set it as `AI_GATEWAY_API_KEY`. Deployed on Vercel, the project's `VERCEL_OIDC_TOKEN` also works. Prefer another provider? Pass `baseURL` and `apiKey` for any OpenAI-compatible API (OpenAI, OpenRouter, DeepSeek, Ollama and so on).
 
 ### 2. Create the API Route
 
@@ -138,15 +138,24 @@ That's it!
 
 ## Available Models
 
-Change the `model` string to switch models:
+Change the `model` string to switch models. Any model on AI Gateway works; these were tested with the built-in tool loop:
 
-| Model | ID | Notes |
-|-------|-----|-------|
-| Claude Haiku 5.5 | `anthropic/claude-haiku-5.5` | Fast and cheap, reliable tool calls (default) |
-| Claude Sonnet 5.5 | `anthropic/claude-sonnet-5.5` | Better answers for content-heavy sites |
-| Claude Opus 5.5 | `anthropic/claude-opus-5.5` | Most capable, slower and pricier |
+| Model | ID | Price per 1M tokens (in / out) | Notes |
+|-------|-----|------|-------|
+| Claude Haiku 5.5 | `anthropic/claude-haiku-5.5` | $0.10 / $0.50 | Default. Cheapest, short answers, stays on topic |
+| DeepSeek V4.1 Flash | `deepseek/deepseek-v4.1-flash` | $0.30 / $1.20 | Same tool accuracy, longer and chattier answers |
+| Claude Sonnet 5.5 | `anthropic/claude-sonnet-5.5` | $2 / $10 | Better answers for content-heavy sites |
 
-Requests use the Anthropic Messages API through Vercel AI Gateway, so the handler is built and tested for Claude models.
+Using another provider directly:
+
+```typescript
+createHandler({
+  baseURL: 'https://api.openai.com/v1',
+  apiKey: process.env.OPENAI_API_KEY,
+  model: 'gpt-5-mini',
+  systemPrompt: '...',
+});
+```
 
 See all models at [vercel.com/ai-gateway/models](https://vercel.com/ai-gateway/models)
 
@@ -207,10 +216,12 @@ createHandler({
   systemPrompt: '...',         // Or write your own prompt
 
   // Optional
-  apiKey: process.env.AI_GATEWAY_API_KEY,  // Defaults to AI_GATEWAY_API_KEY, then VERCEL_OIDC_TOKEN
-  model: 'anthropic/claude-haiku-5.5',
+  apiKey: process.env.AI_GATEWAY_API_KEY,  // Your key. Defaults to AI_GATEWAY_API_KEY, then VERCEL_OIDC_TOKEN
+  baseURL: 'https://ai-gateway.vercel.sh/v1',  // Or any OpenAI-compatible API
+  model: 'anthropic/claude-haiku-5.5',         // Any model ID your provider serves
   tools: [myTool1, myTool2],
-  effort: 'low',               // 'low' | 'medium' | 'high': how much the model thinks first
+  effort: 'low',               // Reasoning effort for models that think first
+  temperature: undefined,      // Only sent when set; some models reject it
   maxTokens: 2048,
   limits: { maxMessages: 20, maxMessageLength: 4000 },  // What a visitor can send
 });

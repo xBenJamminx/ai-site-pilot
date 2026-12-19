@@ -1,14 +1,15 @@
 /**
- * Chat handler that talks to Claude through Vercel AI Gateway's
- * Anthropic Messages API, using the official Anthropic SDK.
+ * Chat handler for any model behind an OpenAI-compatible Chat Completions API.
+ * Defaults to Vercel AI Gateway, which serves models from every major provider
+ * (Anthropic, OpenAI, Google, DeepSeek, xAI, Mistral and more) under one key.
+ * No SDK required - just standard fetch.
  */
 
-import Anthropic from '@anthropic-ai/sdk';
 import type { ToolDefinition } from '../tools/types';
 import { createSSEEncoder, getSSEHeaders } from './streaming';
 import { generateSystemPrompt, type SiteContent } from './generateSystemPrompt';
 
-const GATEWAY_BASE_URL = 'https://ai-gateway.vercel.sh';
+const GATEWAY_BASE_URL = 'https://ai-gateway.vercel.sh/v1';
 const DEFAULT_MODEL = 'anthropic/claude-haiku-5.5';
 
 /** Defaults that keep a public endpoint from being used to run up the bill. */
@@ -29,29 +30,45 @@ const MAX_STEPS = 3;
 const TOOL_RESULT_TEXT =
   "Done. The action ran in the visitor's browser. If you have not yet told the visitor what you did, do so in a sentence or two. Do not repeat anything you already said.";
 
+export type ReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high';
+
 interface BaseHandlerConfig {
-  /** Gateway API key. Defaults to AI_GATEWAY_API_KEY, then the Vercel OIDC token */
+  /**
+   * Your API key for the provider at `baseURL`. For the default (Vercel AI
+   * Gateway) it falls back to AI_GATEWAY_API_KEY, then the Vercel OIDC token.
+   */
   apiKey?: string;
-  /** Gateway base URL. Defaults to https://ai-gateway.vercel.sh */
+  /**
+   * Any OpenAI-compatible Chat Completions base URL. Defaults to Vercel AI
+   * Gateway (https://ai-gateway.vercel.sh/v1). Point it at OpenAI, OpenRouter,
+   * DeepSeek, a local Ollama server and so on, with your own `apiKey`.
+   */
   baseURL?: string;
-  /** Gateway model ID, e.g. 'anthropic/claude-haiku-5.5' or 'anthropic/claude-sonnet-5.5' */
+  /**
+   * Model ID as your provider names it. On AI Gateway that is creator/model,
+   * e.g. 'anthropic/claude-haiku-5.5', 'deepseek/deepseek-v4.1-flash',
+   * 'openai/gpt-5-mini' or 'google/gemini-3.6-flash'.
+   */
   model?: string;
   /** Tool definitions for the AI */
   tools?: ToolDefinition[];
   /**
-   * How much the model thinks before answering. 'low' keeps a chat widget
-   * fast and cheap; raise it for sites where answers need more reasoning.
+   * How much a reasoning model thinks before answering. 'low' keeps a chat
+   * widget fast and cheap. Defaults to 'low' on AI Gateway; with another
+   * `baseURL` it is sent only when set. Models without reasoning ignore it.
    */
-  effort?: 'low' | 'medium' | 'high';
+  effort?: ReasoningEffort;
+  /**
+   * Sampling temperature. Not sent unless set: several current models
+   * (Claude Haiku 5.5, Claude Sonnet 5.5, OpenAI reasoning models) reject it.
+   */
+  temperature?: number;
   /** Maximum output tokens per model call */
   maxTokens?: number;
   /** Limits on what a visitor can send */
   limits?: Partial<typeof DEFAULT_LIMITS>;
-  /**
-   * @deprecated Current Claude models reject custom sampling settings.
-   * Accepted for compatibility and ignored.
-   */
-  temperature?: number;
+  /** Extra fields merged into every request body, for provider-specific options */
+  extraBody?: Record<string, unknown>;
 }
 
 interface HandlerConfigWithPrompt extends BaseHandlerConfig {
@@ -70,7 +87,37 @@ export type HandlerConfig = HandlerConfigWithPrompt | HandlerConfigWithContent;
 
 type IncomingMessage = { role: 'user' | 'assistant'; content: string };
 
+interface ToolCall {
+  id: string;
+  type: 'function';
+  function: { name: string; arguments: string };
+}
+
+type ChatMessage =
+  | { role: 'system' | 'user'; content: string }
+  | { role: 'assistant'; content: string | null; tool_calls?: ToolCall[] }
+  | { role: 'tool'; tool_call_id: string; content: string };
+
+interface ChatTool {
+  type: 'function';
+  function: {
+    name: string;
+    description: string;
+    parameters: {
+      type: 'object';
+      properties: Record<string, unknown>;
+      required: string[];
+    };
+  };
+}
+
 type SSEEncoder = ReturnType<typeof createSSEEncoder>;
+
+class UpstreamError extends Error {
+  constructor(public status: number) {
+    super(`Upstream HTTP ${status}`);
+  }
+}
 
 function jsonError(message: string, status: number): Response {
   return new Response(JSON.stringify({ error: message }), {
@@ -79,39 +126,39 @@ function jsonError(message: string, status: number): Response {
   });
 }
 
-/** Convert ai-site-pilot tool definitions to Anthropic tool definitions */
-function convertTools(tools: ToolDefinition[]): Anthropic.Tool[] {
+/** Convert ai-site-pilot tool definitions to Chat Completions function tools */
+function convertTools(tools: ToolDefinition[]): ChatTool[] {
   return tools.map((tool) => ({
-    name: tool.name,
-    description: tool.description,
-    input_schema: {
-      type: 'object' as const,
-      properties: Object.fromEntries(
-        Object.entries(tool.parameters.properties).map(([key, value]) => [
-          key,
-          {
-            type: value.type,
-            description: value.description,
-            ...(value.enum && { enum: value.enum }),
-            ...(value.items && { items: value.items }),
-          },
-        ])
-      ),
-      required: tool.parameters.required,
+    type: 'function' as const,
+    function: {
+      name: tool.name,
+      description: tool.description,
+      parameters: {
+        type: 'object' as const,
+        properties: Object.fromEntries(
+          Object.entries(tool.parameters.properties).map(([key, value]) => [
+            key,
+            {
+              type: value.type,
+              description: value.description,
+              ...(value.enum && { enum: value.enum }),
+              ...(value.items && { items: value.items }),
+            },
+          ])
+        ),
+        required: tool.parameters.required,
+      },
     },
   }));
 }
 
 /**
- * Validate the visitor's conversation and shape it for the Messages API:
- * keep the latest messages, drop empty ones and any greeting before the
- * first user message, and merge back-to-back messages from the same role.
- * Returns null when the input is not a valid conversation.
+ * Validate the visitor's conversation: keep the latest messages, drop empty
+ * ones and any greeting before the first user message, and merge back-to-back
+ * messages from the same role. Returns null when the input is not a valid
+ * conversation.
  */
-function toApiMessages(
-  raw: unknown,
-  limits: typeof DEFAULT_LIMITS
-): Anthropic.MessageParam[] | null {
+function toChatMessages(raw: unknown, limits: typeof DEFAULT_LIMITS): IncomingMessage[] | null {
   if (!Array.isArray(raw)) return null;
 
   const cleaned: IncomingMessage[] = [];
@@ -126,85 +173,134 @@ function toApiMessages(
   while (cleaned.length && cleaned[0].role !== 'user') cleaned.shift();
   if (!cleaned.length || cleaned[cleaned.length - 1].role !== 'user') return null;
 
-  const merged: Anthropic.MessageParam[] = [];
+  const merged: IncomingMessage[] = [];
   for (const m of cleaned) {
     const last = merged[merged.length - 1];
     if (last && last.role === m.role) {
       last.content = `${last.content}\n\n${m.content}`;
     } else {
-      merged.push({ role: m.role, content: m.content });
+      merged.push({ ...m });
     }
   }
   return merged;
 }
 
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/** Read an OpenAI-style SSE stream, yielding each parsed JSON chunk */
+async function* readChunks(body: ReadableStream<Uint8Array>): AsyncGenerator<any> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+    for (const line of lines) {
+      if (!line.startsWith('data:')) continue;
+      const data = line.slice(5).trim();
+      if (!data || data === '[DONE]') continue;
+      try {
+        yield JSON.parse(data);
+      } catch {
+        // Skip malformed chunks
+      }
+    }
+  }
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+interface UpstreamRequest {
+  url: string;
+  apiKey: string;
+  body: Record<string, unknown>;
+}
+
 async function streamConversation(
   controller: ReadableStreamDefaultController,
   sse: SSEEncoder,
-  opts: {
-    client: Anthropic;
-    model: string;
-    system: Anthropic.TextBlockParam[];
-    messages: Anthropic.MessageParam[];
-    tools: Anthropic.Tool[];
-    effort: 'low' | 'medium' | 'high';
-    maxTokens: number;
-  }
+  request: UpstreamRequest,
+  initialMessages: ChatMessage[],
+  hasTools: boolean
 ) {
-  const { client, model, system, tools, effort, maxTokens } = opts;
-  const messages = [...opts.messages];
+  const messages = [...initialMessages];
   let wroteText = false;
 
   for (let step = 0; step < MAX_STEPS; step++) {
-    const stream = client.messages.stream({
-      model,
-      max_tokens: maxTokens,
-      system,
-      messages,
-      output_config: { effort },
-      ...(tools.length > 0 && { tools }),
+    const response = await fetch(request.url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${request.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ...request.body, messages, stream: true }),
     });
+    if (!response.ok || !response.body) throw new UpstreamError(response.status);
 
-    stream.on('text', (delta) => {
-      if (delta) {
+    let text = '';
+    let finishReason: string | null = null;
+    const pending = new Map<number, ToolCall>();
+
+    for await (const chunk of readChunks(response.body)) {
+      const choice = chunk.choices?.[0];
+      if (!choice) continue;
+      const delta = choice.delta ?? {};
+
+      if (typeof delta.content === 'string' && delta.content) {
+        if (!text && wroteText) {
+          // Separate the text before the tool call from the follow-up
+          controller.enqueue(sse.encodeText('\n\n'));
+        }
+        text += delta.content;
         wroteText = true;
-        controller.enqueue(sse.encodeText(delta));
+        controller.enqueue(sse.encodeText(delta.content));
       }
-    });
 
-    const message = await stream.finalMessage();
-
-    if (message.stop_reason === 'refusal') {
-      if (!wroteText) {
-        controller.enqueue(sse.encodeText("Sorry, I can't help with that one. Ask me about the site instead."));
+      for (const call of delta.tool_calls ?? []) {
+        const index = call.index ?? 0;
+        let entry = pending.get(index);
+        if (!entry) {
+          entry = { id: '', type: 'function', function: { name: '', arguments: '' } };
+          pending.set(index, entry);
+        }
+        if (call.id) entry.id = call.id;
+        if (call.function?.name) entry.function.name += call.function.name;
+        if (call.function?.arguments) entry.function.arguments += call.function.arguments;
       }
+
+      if (choice.finish_reason) finishReason = choice.finish_reason;
+    }
+
+    if (finishReason === 'content_filter' && !wroteText) {
+      controller.enqueue(sse.encodeText("Sorry, I can't help with that one. Ask me about the site instead."));
       break;
     }
 
-    const toolUses = message.content.filter(
-      (block): block is Anthropic.ToolUseBlock => block.type === 'tool_use'
-    );
-    if (message.stop_reason !== 'tool_use' || toolUses.length === 0) break;
+    const toolCalls = [...pending.values()].filter((c) => c.function.name);
+    if (!hasTools || toolCalls.length === 0) break;
 
-    for (const toolUse of toolUses) {
-      controller.enqueue(sse.encodeTool(toolUse.name, (toolUse.input ?? {}) as Record<string, unknown>));
-    }
+    toolCalls.forEach((call, i) => {
+      if (!call.id) call.id = `call_${step}_${i}`;
+      let args: Record<string, unknown> = {};
+      try {
+        // No-argument tools may stream an empty arguments string
+        args = JSON.parse(call.function.arguments || '{}');
+      } catch {
+        console.error(`Failed to parse arguments for tool ${call.function.name}`);
+      }
+      controller.enqueue(sse.encodeTool(call.function.name, args));
+    });
+
+    // The last round only runs the tools: no follow-up call is left
+    if (step === MAX_STEPS - 1) break;
 
     // The tools run in the browser; confirm them so the model can follow up
     // in words instead of ending its turn on a silent tool call.
-    messages.push({ role: 'assistant', content: message.content });
-    messages.push({
-      role: 'user',
-      content: toolUses.map((toolUse) => ({
-        type: 'tool_result' as const,
-        tool_use_id: toolUse.id,
-        content: TOOL_RESULT_TEXT,
-      })),
-    });
-
-    if (wroteText) {
-      // Separate the text before the tool call from the follow-up
-      controller.enqueue(sse.encodeText('\n\n'));
+    messages.push({ role: 'assistant', content: text || null, tool_calls: toolCalls });
+    for (const call of toolCalls) {
+      messages.push({ role: 'tool', tool_call_id: call.id, content: TOOL_RESULT_TEXT });
     }
   }
 
@@ -213,10 +309,11 @@ async function streamConversation(
 }
 
 /**
- * Create a Next.js API route handler backed by Claude through Vercel AI Gateway
+ * Create a Next.js API route handler that works with any model.
  *
- * Auth comes from AI_GATEWAY_API_KEY, or the Vercel OIDC token when deployed on
- * Vercel (run `vercel env pull` locally to get a fresh token).
+ * By default requests go through Vercel AI Gateway with your own key:
+ * set AI_GATEWAY_API_KEY (on Vercel the project's OIDC token also works).
+ * To use another OpenAI-compatible provider, pass `baseURL` and `apiKey`.
  *
  * @example
  * ```ts
@@ -224,70 +321,84 @@ async function streamConversation(
  * import { createHandler } from 'ai-site-pilot/api';
  *
  * export const POST = createHandler({
+ *   model: 'deepseek/deepseek-v4.1-flash',
  *   systemPrompt: 'You are a helpful assistant...',
  *   tools: myTools,
  * });
  * ```
  */
 export function createHandler(config: HandlerConfig) {
-  const { tools = [], effort = 'low', maxTokens = 2048 } = config;
+  const { tools = [], maxTokens = 2048, temperature, extraBody } = config;
   const model = config.model || DEFAULT_MODEL;
   const limits = { ...DEFAULT_LIMITS, ...config.limits };
-  const anthropicTools = convertTools(tools);
+  const baseURL = (config.baseURL || GATEWAY_BASE_URL).replace(/\/+$/, '');
+  const isGateway = baseURL === GATEWAY_BASE_URL;
+  const effort = config.effort ?? (isGateway ? 'low' : undefined);
+  const chatTools = convertTools(tools);
 
   const systemPrompt = 'siteContent' in config && config.siteContent
     ? generateSystemPrompt(config.siteContent)
     : (config as HandlerConfigWithPrompt).systemPrompt;
 
-  // The tools and system prompt are the same on every request, so cache them:
-  // repeat visitors' requests read the prefix from cache instead of paying for it.
-  const system: Anthropic.TextBlockParam[] = [
-    { type: 'text', text: systemPrompt, cache_control: { type: 'ephemeral' } },
-  ];
+  const body: Record<string, unknown> = {
+    model,
+    max_tokens: maxTokens,
+    ...(temperature !== undefined && { temperature }),
+    // AI Gateway maps `reasoning` to each provider's own thinking settings;
+    // other OpenAI-compatible APIs take `reasoning_effort`.
+    ...(effort && (isGateway ? { reasoning: { effort, exclude: true } } : { reasoning_effort: effort })),
+    ...(chatTools.length > 0 && { tools: chatTools }),
+    ...extraBody,
+  };
 
   return async function POST(req: Request): Promise<Response> {
     // Read per request: the OIDC token rotates. On Vercel it arrives as a
     // request header; locally `vercel env pull` provides the env var.
-    const token = config.apiKey
-      || process.env.AI_GATEWAY_API_KEY
-      || req.headers.get('x-vercel-oidc-token')
-      || process.env.VERCEL_OIDC_TOKEN;
-    if (!token) {
-      return jsonError('AI Gateway not configured. Set AI_GATEWAY_API_KEY or VERCEL_OIDC_TOKEN.', 500);
+    const apiKey = config.apiKey || (isGateway
+      ? process.env.AI_GATEWAY_API_KEY
+        || req.headers.get('x-vercel-oidc-token')
+        || process.env.VERCEL_OIDC_TOKEN
+      : undefined);
+    if (!apiKey) {
+      return jsonError(
+        isGateway
+          ? 'No API key. Set AI_GATEWAY_API_KEY, or pass apiKey to createHandler.'
+          : 'No API key. Pass apiKey to createHandler for your provider.',
+        500
+      );
     }
 
-    let body: unknown;
+    let raw: unknown;
     try {
-      body = await req.json();
+      raw = await req.json();
     } catch {
       return jsonError('Invalid JSON', 400);
     }
 
-    const messages = toApiMessages((body as { messages?: unknown })?.messages, limits);
-    if (!messages) {
+    const conversation = toChatMessages((raw as { messages?: unknown })?.messages, limits);
+    if (!conversation) {
       return jsonError(
         `Invalid conversation. Send at most ${limits.maxMessages} messages of at most ${limits.maxMessageLength} characters, ending with a user message.`,
         400
       );
     }
 
-    const client = new Anthropic({
-      authToken: token,
-      apiKey: null,
-      baseURL: config.baseURL || GATEWAY_BASE_URL,
-    });
-
+    const messages: ChatMessage[] = [{ role: 'system', content: systemPrompt }, ...conversation];
     const sse = createSSEEncoder();
     const stream = new ReadableStream({
       async start(controller) {
         try {
-          await streamConversation(controller, sse, {
-            client, model, system, messages, tools: anthropicTools, effort, maxTokens,
-          });
+          await streamConversation(
+            controller,
+            sse,
+            { url: `${baseURL}/chat/completions`, apiKey, body },
+            messages,
+            chatTools.length > 0
+          );
         } catch (error) {
           // Log the status only: upstream error bodies can echo request details
-          if (error instanceof Anthropic.APIError) {
-            console.error(`AI Gateway error: HTTP ${error.status}`);
+          if (error instanceof UpstreamError) {
+            console.error(`Model API error: HTTP ${error.status}`);
           } else {
             console.error('Streaming error:', error);
           }

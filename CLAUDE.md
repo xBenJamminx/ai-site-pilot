@@ -7,7 +7,7 @@ This file helps AI coding assistants (Claude, GPT, Copilot) integrate ai-site-pi
 A drop-in AI chat widget that can **control and navigate websites**. The AI can execute tools to filter content, open modals, navigate sections, and more.
 
 **Key features:**
-- Powered by Claude through Vercel AI Gateway
+- Works with any model through Vercel AI Gateway or any OpenAI-compatible API, with the site owner's own key
 - Fast & affordable with Claude Haiku 5.5 default
 - Auto-generates system prompts from site content
 - Streaming responses with tool execution
@@ -551,10 +551,10 @@ Use `siteContent` to provide actual data about your site. The AI only knows what
 
 | Model | ID | Notes |
 |-------|-----|-------|
-| Claude Haiku 5.5 | `anthropic/claude-haiku-5.5` | Fast and cheap, reliable tool calls (default) |
+| Claude Haiku 5.5 | `anthropic/claude-haiku-5.5` | Default. Cheapest, short answers, stays on topic |
+| DeepSeek V4.1 Flash | `deepseek/deepseek-v4.1-flash` | Same tool accuracy, longer answers |
 | Claude Sonnet 5.5 | `anthropic/claude-sonnet-5.5` | Better answers for content-heavy sites |
-| Claude Opus 5.5 | `anthropic/claude-opus-5.5` | Most capable, slower and pricier |
 
-Requests use the Anthropic Messages API through Vercel AI Gateway, so the handler is built and tested for Claude models.
+Any AI Gateway model ID works. For another OpenAI-compatible provider, pass `baseURL` and `apiKey`.
 
 See all models at [vercel.com/ai-gateway/models](https://vercel.com/ai-gateway/models)
