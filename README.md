@@ -5,13 +5,15 @@
 
 AI chat widget that can **control and navigate your website**. Unlike typical chatbots that just answer questions, Site Pilot can take actions—scroll to sections, open modals, filter content, and more.
 
-Works with any AI model through [Vercel AI Gateway](https://vercel.com/ai-gateway).
+Powered by Claude through [Vercel AI Gateway](https://vercel.com/ai-gateway).
 
 ## Features
 
 - 🎯 **Tool System** - Define custom actions the AI can take on your site
 - 🌊 **Streaming** - Real-time streaming responses
-- 🤖 **Any Model** - GPT-4, Claude, Gemini, Llama - just change one string
+- 🤖 **Claude** - Haiku 5.5 by default; switch to Sonnet or Opus with one string
+- 💬 **Always answers** - after a tool call the AI follows up in words instead of going silent
+- 💸 **Cheap to run** - the system prompt and tools are prompt-cached, and visitor input is size-limited
 - 🎤 **Speech** - Voice input and text-to-speech output
 - 🎨 **Themeable** - CSS variables for easy customization
 - 📱 **Responsive** - Works on all screen sizes
@@ -136,14 +138,15 @@ That's it!
 
 ## Available Models
 
-Change the `model` string to use any model:
+Change the `model` string to switch models:
 
 | Model | ID | Notes |
 |-------|-----|-------|
-| Claude Haiku 5.5 | `anthropic/claude-haiku-5.5` | Fast, reliable tool calls (default) |
-| GPT-4o | `openai/gpt-4o` | Best overall |
-| Claude 3.5 Sonnet | `anthropic/claude-3.5-sonnet` | Best for coding |
-| Llama 3.1 70B | `meta-llama/llama-3.1-70b-instruct` | Open source |
+| Claude Haiku 5.5 | `anthropic/claude-haiku-5.5` | Fast and cheap, reliable tool calls (default) |
+| Claude Sonnet 5.5 | `anthropic/claude-sonnet-5.5` | Better answers for content-heavy sites |
+| Claude Opus 5.5 | `anthropic/claude-opus-5.5` | Most capable, slower and pricier |
+
+Requests use the Anthropic Messages API through Vercel AI Gateway, so the handler is built and tested for Claude models.
 
 See all models at [vercel.com/ai-gateway/models](https://vercel.com/ai-gateway/models)
 
@@ -207,8 +210,9 @@ createHandler({
   apiKey: process.env.AI_GATEWAY_API_KEY,  // Defaults to AI_GATEWAY_API_KEY, then VERCEL_OIDC_TOKEN
   model: 'anthropic/claude-haiku-5.5',
   tools: [myTool1, myTool2],
-  temperature: 0.7,
+  effort: 'low',               // 'low' | 'medium' | 'high': how much the model thinks first
   maxTokens: 2048,
+  limits: { maxMessages: 20, maxMessageLength: 4000 },  // What a visitor can send
 });
 ```
 

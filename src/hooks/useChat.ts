@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useCallback, useRef } from 'react';
-import type { ChatMessage, ToolExecution, StreamEvent } from '../types';
+import type { ChatMessage, ToolExecution } from '../types';
+import { parseSSEStream } from '../api/streaming';
 
 /**
  * Generate a smart default fallback message based on tool names and args
@@ -169,79 +170,63 @@ export function useChat(options: UseChatOptions): UseChatReturn {
         const reader = response.body?.getReader();
         if (!reader) throw new Error('No reader available');
 
-        const decoder = new TextDecoder();
+        // parseSSEStream buffers partial lines, so an event split across two
+        // network chunks is not lost. Errors from the server reach the catch below.
+        for await (const data of parseSSEStream(reader)) {
+          if (data.type === 'text') {
+            fullText += data.content;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMessageId ? { ...m, content: fullText } : m
+              )
+            );
+          } else if (data.type === 'tool') {
+            const toolCall = { name: data.name, args: data.args };
+            toolCalls.push(toolCall);
 
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          const text = decoder.decode(value);
-          const lines = text.split('\n');
-
-          for (const line of lines) {
-            if (line.startsWith('data: ')) {
+            // Execute tool call callback
+            if (onToolCall) {
               try {
-                const data = JSON.parse(line.slice(6)) as StreamEvent;
-
-                if (data.type === 'text') {
-                  fullText += data.content;
-                  setMessages((prev) =>
-                    prev.map((m) =>
-                      m.id === assistantMessageId ? { ...m, content: fullText } : m
-                    )
-                  );
-                } else if (data.type === 'tool') {
-                  const toolCall = { name: data.name, args: data.args };
-                  toolCalls.push(toolCall);
-
-                  // Execute tool call callback
-                  if (onToolCall) {
-                    try {
-                      await onToolCall(data.name, data.args);
-                    } catch (e) {
-                      console.error('Tool execution error:', e);
-                    }
-                  }
-                } else if (data.type === 'done') {
-                  // Update message with tool calls
-                  if (toolCalls.length > 0) {
-                    setMessages((prev) =>
-                      prev.map((m) =>
-                        m.id === assistantMessageId ? { ...m, toolCalls } : m
-                      )
-                    );
-                  }
-
-                  // If no text, generate contextual fallback based on tools used
-                  if (!fullText && toolCalls.length > 0) {
-                    // Use custom fallback if provided, otherwise use smart default
-                    const fallbackMessage = generateFallbackMessage
-                      ? generateFallbackMessage(toolCalls)
-                      : generateSmartFallback(toolCalls);
-                    setMessages((prev) =>
-                      prev.map((m) =>
-                        m.id === assistantMessageId
-                          ? { ...m, content: fallbackMessage }
-                          : m
-                      )
-                    );
-                  } else if (!fullText && toolCalls.length === 0) {
-                    // No text AND no tools - this is an error state
-                    setMessages((prev) =>
-                      prev.map((m) =>
-                        m.id === assistantMessageId
-                          ? { ...m, content: 'No response received. Please try again.' }
-                          : m
-                      )
-                    );
-                  }
-                } else if (data.type === 'error') {
-                  throw new Error(data.message);
-                }
-              } catch {
-                // Skip invalid JSON lines
+                await onToolCall(data.name, data.args);
+              } catch (e) {
+                console.error('Tool execution error:', e);
               }
             }
+          } else if (data.type === 'done') {
+            // Update message with tool calls
+            if (toolCalls.length > 0) {
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantMessageId ? { ...m, toolCalls } : m
+                )
+              );
+            }
+
+            // If no text, generate contextual fallback based on tools used
+            if (!fullText && toolCalls.length > 0) {
+              // Use custom fallback if provided, otherwise use smart default
+              const fallbackMessage = generateFallbackMessage
+                ? generateFallbackMessage(toolCalls)
+                : generateSmartFallback(toolCalls);
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantMessageId
+                    ? { ...m, content: fallbackMessage }
+                    : m
+                )
+              );
+            } else if (!fullText && toolCalls.length === 0) {
+              // No text AND no tools - this is an error state
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantMessageId
+                    ? { ...m, content: 'No response received. Please try again.' }
+                    : m
+                )
+              );
+            }
+          } else if (data.type === 'error') {
+            throw new Error(data.message);
           }
         }
       } catch (error) {

@@ -7,7 +7,7 @@ This file helps AI coding assistants (Claude, GPT, Copilot) integrate ai-site-pi
 A drop-in AI chat widget that can **control and navigate websites**. The AI can execute tools to filter content, open modals, navigate sections, and more.
 
 **Key features:**
-- Works with any AI model through Vercel AI Gateway
+- Powered by Claude through Vercel AI Gateway
 - Fast & affordable with Claude Haiku 5.5 default
 - Auto-generates system prompts from site content
 - Streaming responses with tool execution
@@ -551,9 +551,10 @@ Use `siteContent` to provide actual data about your site. The AI only knows what
 
 | Model | ID | Notes |
 |-------|-----|-------|
-| Claude Haiku 5.5 | `anthropic/claude-haiku-5.5` | Fast, reliable tool calls (default) |
-| GPT-4o | `openai/gpt-4o` | Best overall |
-| Claude 3.5 Sonnet | `anthropic/claude-3.5-sonnet` | Best for coding |
-| Llama 3.1 70B | `meta-llama/llama-3.1-70b-instruct` | Open source |
+| Claude Haiku 5.5 | `anthropic/claude-haiku-5.5` | Fast and cheap, reliable tool calls (default) |
+| Claude Sonnet 5.5 | `anthropic/claude-sonnet-5.5` | Better answers for content-heavy sites |
+| Claude Opus 5.5 | `anthropic/claude-opus-5.5` | Most capable, slower and pricier |
+
+Requests use the Anthropic Messages API through Vercel AI Gateway, so the handler is built and tested for Claude models.
 
 See all models at [vercel.com/ai-gateway/models](https://vercel.com/ai-gateway/models)
