@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, MessageCircle, Sparkles, Volume2, VolumeX, Maximize2, Minimize2, Minus, GripVertical, RotateCcw } from 'lucide-react';
+import { X, MessageCircle, Sparkles, Volume2, VolumeX, Maximize2, Minimize2, Minus, GripVertical, RotateCcw, Download, Bot, Loader2 } from 'lucide-react';
 import { useChat } from '../hooks/useChat';
 import { useSpeech } from '../hooks/useSpeech';
 import { ChatMessage } from './ChatMessage';
@@ -88,6 +88,8 @@ export function SitePilot({
   placeholder = 'Type a message...',
   welcomeMessage = "Hi! I'm here to help you navigate and explore. What would you like to know?",
   className = '',
+  title = 'AI Assistant',
+  subtitle = 'Ready to help',
 }: SitePilotProps) {
   const {
     position = 'bottom-right',
@@ -125,6 +127,8 @@ export function SitePilot({
     minimize: showMinimize = false,
     draggable = false,
     clearChat: showClearChat = false,
+    summary: showSummary = false,
+    exportChat: showExport = false,
   } = features;
 
   const [isOpen, setIsOpen] = useState(defaultOpen);
@@ -220,6 +224,28 @@ export function SitePilot({
     setShowSuggestions(true);
   }, [clearMessages]);
 
+  const handleSummarize = useCallback(() => {
+    if (messages.length < 2 || isLoading) return;
+    sendMessage('Please provide a brief summary of our conversation so far.');
+  }, [messages.length, isLoading, sendMessage]);
+
+  const handleExport = useCallback(() => {
+    const markdown = messages
+      .map((msg) => {
+        const role = msg.role === 'user' ? 'You' : 'Assistant';
+        return `## ${role} (${msg.timestamp.toLocaleTimeString()})\n\n${msg.content}\n`;
+      })
+      .join('\n---\n\n');
+    const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `chat-${new Date().toISOString().slice(0, 10)}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, [messages]);
+
   // Position classes
   const positionClasses = {
     'bottom-right': 'bottom-24 right-6 md:right-8',
@@ -268,16 +294,16 @@ export function SitePilot({
       style={{ borderRadius: `${borderRadius}px`, ...cssVars } as React.CSSProperties}
     >
             {/* Header */}
-            <div className="px-5 py-4 pilot-border-bottom flex justify-between items-center">
+            <div className="px-5 py-4 pilot-border-bottom pilot-header-gradient flex justify-between items-center">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 pilot-avatar rounded-xl flex items-center justify-center shadow-lg">
                   <Sparkles className="w-5 h-5 text-white" />
                 </div>
                 <div>
-                  <div className="font-semibold pilot-text text-sm">AI Assistant</div>
+                  <div className="font-semibold pilot-text text-sm">{title}</div>
                   <div className="flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 pilot-status-dot rounded-full animate-pulse" />
-                    <span className="text-[10px] pilot-text-muted">Ready to help</span>
+                    <span className="text-[10px] pilot-text-muted">{subtitle}</span>
                   </div>
                 </div>
               </div>
@@ -295,6 +321,25 @@ export function SitePilot({
                     ) : (
                       <VolumeX className="w-4 h-4" />
                     )}
+                  </button>
+                )}
+                {showSummary && messages.length >= 2 && (
+                  <button
+                    onClick={handleSummarize}
+                    disabled={isLoading}
+                    className="p-2 rounded-lg transition-colors pilot-button-inactive"
+                    title="Summarize conversation"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                  </button>
+                )}
+                {showExport && messages.length > 1 && (
+                  <button
+                    onClick={handleExport}
+                    className="p-2 rounded-lg transition-colors pilot-button-inactive"
+                    title="Export conversation"
+                  >
+                    <Download className="w-4 h-4" />
                   </button>
                 )}
                 {showClearChat && (
@@ -350,17 +395,14 @@ export function SitePilot({
 
               {/* Loading indicator */}
               {isLoading && !streamingMessageId && (
-                <div className="flex justify-start">
-                  <div className="pilot-loading px-4 py-3 rounded-2xl rounded-bl-md">
-                    <div className="flex gap-1.5">
-                      {[0, 0.15, 0.3].map((delay, i) => (
-                        <motion.span
-                          key={i}
-                          className="w-2 h-2 pilot-loading-dot rounded-full"
-                          animate={{ y: [0, -4, 0] }}
-                          transition={{ duration: 0.6, repeat: Infinity, delay }}
-                        />
-                      ))}
+                <div className="flex gap-3">
+                  <div className="w-7 h-7 rounded-full pilot-bot-avatar flex items-center justify-center flex-shrink-0">
+                    <Bot className="w-3.5 h-3.5 pilot-text-muted" />
+                  </div>
+                  <div className="pilot-thinking rounded-xl rounded-tl-sm px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin pilot-accent-text" />
+                      <span className="text-sm pilot-text-muted">Thinking...</span>
                     </div>
                   </div>
                 </div>

@@ -77,6 +77,10 @@ export interface SitePilotFeatures {
   draggable?: boolean;
   /** Enable clear chat button to reset conversation */
   clearChat?: boolean;
+  /** Enable a button that asks the AI to summarize the conversation */
+  summary?: boolean;
+  /** Enable a button that downloads the conversation as Markdown */
+  exportChat?: boolean;
 }
 
 // Main component props
@@ -98,6 +102,10 @@ export interface SitePilotProps {
   defaultOpen?: boolean;
   /** Placeholder text for input */
   placeholder?: string;
+  /** Title in the panel header */
+  title?: string;
+  /** Status line under the title */
+  subtitle?: string;
   /** Welcome message shown before first interaction */
   welcomeMessage?: string;
   /** Custom class name for the container */

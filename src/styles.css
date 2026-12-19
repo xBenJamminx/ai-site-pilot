@@ -43,8 +43,8 @@
   --pilot-accent-glow-strong: hsla(var(--pilot-accent-h), var(--pilot-accent-s), var(--pilot-accent-l), 0.3);
 }
 
-/* Fixed children need pointer events enabled */
-.pilot-container > * {
+/* Fixed children need pointer events enabled, except drag constraints overlay */
+.pilot-container > *:not([class*="pointer-events-none"]) {
   pointer-events: auto;
 }
 
@@ -252,4 +252,36 @@
 
 .pilot-panel::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.2);
+}
+
+/* Header gradient */
+.pilot-header-gradient {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.03), transparent);
+}
+
+/* Bot avatar for thinking indicator */
+.pilot-bot-avatar {
+  background: rgba(122, 139, 163, 0.2);
+}
+
+/* Accent text color */
+.pilot-accent-text {
+  color: var(--pilot-accent);
+}
+
+/* Copy button */
+.pilot-copy-button {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.pilot-message-assistant:hover .pilot-copy-button,
+.pilot-message-user:hover .pilot-copy-button {
+  opacity: 1;
+}
+
+/* Thinking indicator */
+.pilot-thinking {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pilot-border-subtle);
 }

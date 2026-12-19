@@ -1,6 +1,7 @@
 'use client';
 
-import React from 'react';
+import React, { useCallback, useState } from 'react';
+import { Check, Copy } from 'lucide-react';
 import { motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import type { ChatMessage as ChatMessageType } from '../types';
@@ -9,19 +10,32 @@ export interface ChatMessageProps {
   message: ChatMessageType;
   isStreaming?: boolean;
   isFullscreen?: boolean;
+  /** Show a copy button on hover */
+  showCopyButton?: boolean;
 }
 
-export function ChatMessage({ message, isStreaming, isFullscreen }: ChatMessageProps) {
+export function ChatMessage({ message, isStreaming, isFullscreen, showCopyButton = true }: ChatMessageProps) {
   const isUser = message.role === 'user';
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(message.content);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+      console.error('Failed to copy:', err);
+    }
+  }, [message.content]);
 
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
+      className={`group flex ${isUser ? 'justify-end' : 'justify-start'}`}
     >
       <div
-        className={`px-4 py-3 rounded-2xl text-sm leading-relaxed ${
+        className={`relative px-4 py-3 rounded-2xl text-sm leading-relaxed ${
           isFullscreen ? 'max-w-[70%]' : 'max-w-[85%]'
         } ${
           isUser
@@ -38,6 +52,19 @@ export function ChatMessage({ message, isStreaming, isFullscreen }: ChatMessageP
               <span className="inline-block w-2 h-4 pilot-cursor ml-0.5 animate-pulse" />
             )}
           </div>
+        )}
+        {showCopyButton && !isStreaming && message.content && (
+          <button
+            onClick={handleCopy}
+            className="pilot-copy-button absolute -bottom-1 right-2 p-1 rounded transition-all"
+            title={copied ? 'Copied!' : 'Copy message'}
+          >
+            {copied ? (
+              <Check className="w-3 h-3 text-green-400" />
+            ) : (
+              <Copy className="w-3 h-3 pilot-text-muted" />
+            )}
+          </button>
         )}
       </div>
     </motion.div>
