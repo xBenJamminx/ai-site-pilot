@@ -1,6 +1,6 @@
 {
   "name": "ai-site-pilot",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "AI chat widget that can control and navigate your website. Works with any model through Vercel AI Gateway or any OpenAI-compatible API, using your own key.",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
