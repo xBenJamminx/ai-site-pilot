@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, MessageCircle, Sparkles, Volume2, VolumeX, Maximize2, Minimize2, Minus, GripVertical, RotateCcw, Download, Bot, Loader2 } from 'lucide-react';
+import { X, MessageCircle, Sparkles, Volume2, VolumeX, Maximize2, Minimize2, GripVertical, RotateCcw, Download, Bot, Loader2, MoreHorizontal, AlignLeft, Check } from 'lucide-react';
 import { useChat } from '../hooks/useChat';
 import { useSpeech } from '../hooks/useSpeech';
 import { ChatMessage } from './ChatMessage';
@@ -91,6 +91,7 @@ export function SitePilot({
   className = '',
   title = 'AI Assistant',
   subtitle = 'Ready to help',
+  avatar,
 }: SitePilotProps) {
   const {
     position = 'bottom-right',
@@ -134,6 +135,23 @@ export function SitePilot({
 
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Close the ⋯ menu on an outside click or Escape
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
   const [showSuggestions, setShowSuggestions] = useState(true);
   const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -220,6 +238,8 @@ export function SitePilot({
     sendMessage();
   }, [sendMessage]);
 
+  const hasMenu = tts || showSummary || showExport || showClearChat;
+
   const handleClearChat = useCallback(() => {
     clearMessages();
     setShowSuggestions(true);
@@ -292,91 +312,106 @@ export function SitePilot({
       }`}
       style={{ borderRadius: `${borderRadius}px`, ...cssVars } as React.CSSProperties}
     >
-            {/* Header */}
-            <div className="px-5 py-4 pilot-border-bottom pilot-header-gradient flex justify-between items-center">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 pilot-avatar rounded-xl flex items-center justify-center shadow-lg">
-                  <Sparkles className="w-5 h-5 text-white" />
+            {/* Header: logo, name, then the ⋯ menu, expand and close */}
+            <div className="pilot-header pilot-border-bottom pilot-header-gradient">
+              <div className="pilot-header-id">
+                <div className="pilot-avatar pilot-avatar-badge">
+                  {avatar ?? <Sparkles className="w-4 h-4 text-white" />}
+                  <span className="pilot-avatar-status" aria-hidden="true" />
                 </div>
-                <div>
-                  <div className="font-semibold pilot-text text-sm">{title}</div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 pilot-status-dot rounded-full animate-pulse" />
-                    <span className="text-[10px] pilot-text-muted">{subtitle}</span>
-                  </div>
+                <div className="pilot-header-title pilot-text" title={subtitle}>
+                  {title}
                 </div>
               </div>
-              <div className="flex items-center gap-1">
-                {tts && (
-                  <button
-                    onClick={() => setTtsEnabled(!ttsEnabled)}
-                    className={`p-2 rounded-lg transition-colors ${
-                      ttsEnabled ? 'pilot-button-active' : 'pilot-button-inactive'
-                    }`}
-                    title={ttsEnabled ? 'Disable voice' : 'Enable voice'}
-                  >
-                    {ttsEnabled ? (
-                      <Volume2 className="w-4 h-4" />
-                    ) : (
-                      <VolumeX className="w-4 h-4" />
+              <div className="pilot-header-actions">
+                {hasMenu && (
+                  <div className="pilot-menu-wrap" ref={menuRef}>
+                    <button
+                      type="button"
+                      onClick={() => setMenuOpen((o) => !o)}
+                      className={`pilot-icon-button ${menuOpen ? 'pilot-icon-button-on' : ''}`}
+                      aria-label="More options"
+                      aria-haspopup="menu"
+                      aria-expanded={menuOpen}
+                    >
+                      <MoreHorizontal className="w-4 h-4" />
+                    </button>
+                    {menuOpen && (
+                      <div className="pilot-menu" role="menu">
+                        {tts && (
+                          <button
+                            type="button"
+                            role="menuitemcheckbox"
+                            aria-checked={ttsEnabled}
+                            className="pilot-menu-item"
+                            onClick={() => { setTtsEnabled(!ttsEnabled); setMenuOpen(false); }}
+                          >
+                            {ttsEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                            <span>Read answers aloud</span>
+                            {ttsEnabled && <Check className="w-4 h-4 pilot-menu-check" />}
+                          </button>
+                        )}
+                        {showSummary && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="pilot-menu-item"
+                            disabled={isLoading || messages.length < 2}
+                            onClick={() => { setMenuOpen(false); handleSummarize(); }}
+                          >
+                            <AlignLeft className="w-4 h-4" />
+                            <span>Summarize chat</span>
+                          </button>
+                        )}
+                        {showExport && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="pilot-menu-item"
+                            disabled={messages.length < 2}
+                            onClick={() => { setMenuOpen(false); handleExport(); }}
+                          >
+                            <Download className="w-4 h-4" />
+                            <span>Download chat</span>
+                          </button>
+                        )}
+                        {showClearChat && (
+                          <>
+                            {(tts || showSummary || showExport) && <div className="pilot-menu-sep" />}
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="pilot-menu-item"
+                              onClick={() => { setMenuOpen(false); handleClearChat(); }}
+                            >
+                              <RotateCcw className="w-4 h-4" />
+                              <span>Start over</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
                     )}
-                  </button>
-                )}
-                {showSummary && messages.length >= 2 && (
-                  <button
-                    onClick={handleSummarize}
-                    disabled={isLoading}
-                    className="p-2 rounded-lg transition-colors pilot-button-inactive"
-                    title="Summarize conversation"
-                  >
-                    <Sparkles className="w-4 h-4" />
-                  </button>
-                )}
-                {showExport && messages.length > 1 && (
-                  <button
-                    onClick={handleExport}
-                    className="p-2 rounded-lg transition-colors pilot-button-inactive"
-                    title="Export conversation"
-                  >
-                    <Download className="w-4 h-4" />
-                  </button>
-                )}
-                {showClearChat && (
-                  <button
-                    onClick={handleClearChat}
-                    className="p-2 rounded-lg transition-colors pilot-button-inactive"
-                    title="Clear chat"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                  </button>
+                  </div>
                 )}
                 {fullscreen && (
                   <button
+                    type="button"
                     onClick={() => setIsFullscreen(!isFullscreen)}
-                    className="p-2 rounded-lg transition-colors pilot-button-inactive"
-                    title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+                    className="pilot-icon-button"
+                    aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'}
+                    title={isFullscreen ? 'Exit full screen' : 'Full screen'}
                   >
-                    {isFullscreen ? (
-                      <Minimize2 className="w-4 h-4" />
-                    ) : (
-                      <Maximize2 className="w-4 h-4" />
-                    )}
-                  </button>
-                )}
-                {showMinimize && (
-                  <button
-                    onClick={() => setIsOpen(false)}
-                    className="p-2 rounded-lg transition-colors pilot-button-inactive"
-                    title="Minimize"
-                  >
-                    <Minus className="w-4 h-4" />
+                    {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                   </button>
                 )}
                 <button
+                  type="button"
                   onClick={() => setIsOpen(false)}
-                  className="p-2 hover:bg-white/5 rounded-lg transition-colors"
+                  className="pilot-icon-button"
+                  aria-label="Close chat"
+                  title="Close"
                 >
-                  <X className="w-4 h-4 pilot-text-muted" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -493,7 +528,9 @@ export function SitePilot({
       {/* Toggle Button */}
       {!isOpen && (
         <motion.button
+          type="button"
           onClick={() => setIsOpen(true)}
+          aria-label="Open chat"
           initial={{ opacity: 0, scale: 0.8 }}
           animate={{ opacity: 1, scale: 1 }}
           whileHover={{ scale: 1.05 }}

@@ -2,6 +2,8 @@
  * Core types for ai-site-pilot
  */
 
+import type { ReactNode } from 'react';
+
 // Chat message types
 export interface ChatMessage {
   id: string;
@@ -112,6 +114,8 @@ export interface SitePilotProps {
   title?: string;
   /** Status line under the title */
   subtitle?: string;
+  /** Logo shown at the top left of the panel. Defaults to a sparkle icon. */
+  avatar?: ReactNode;
   /** Welcome message shown before first interaction */
   welcomeMessage?: string;
   /** Custom class name for the container */
