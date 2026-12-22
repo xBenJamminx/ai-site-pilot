@@ -83,6 +83,7 @@ export function SitePilot({
   suggestions = [],
   features = {},
   onToolCall,
+  onNavigate,
   generateFallbackMessage,
   defaultOpen = false,
   placeholder = 'Type a message...',
@@ -248,17 +249,17 @@ export function SitePilot({
 
   // Position classes
   const positionClasses = {
-    'bottom-right': 'bottom-24 right-6 md:right-8',
-    'bottom-left': 'bottom-24 left-6 md:left-8',
-    'top-right': 'top-24 right-6 md:right-8',
-    'top-left': 'top-24 left-6 md:left-8',
+    'bottom-right': 'pilot-pos-bottom-right',
+    'bottom-left': 'pilot-pos-bottom-left',
+    'top-right': 'pilot-pos-top-right',
+    'top-left': 'pilot-pos-top-left',
   };
 
   const buttonPositionClasses = {
-    'bottom-right': 'bottom-6 right-6 md:right-8',
-    'bottom-left': 'bottom-6 left-6 md:left-8',
-    'top-right': 'top-6 right-6 md:right-8',
-    'top-left': 'top-6 left-6 md:left-8',
+    'bottom-right': 'pilot-btn-bottom-right',
+    'bottom-left': 'pilot-btn-bottom-left',
+    'top-right': 'pilot-btn-top-right',
+    'top-left': 'pilot-btn-top-left',
   };
 
   // CSS custom properties for theming
@@ -287,9 +288,7 @@ export function SitePilot({
       exit={{ opacity: 0, y: 20, scale: 0.95 }}
       transition={{ type: 'spring', stiffness: 400, damping: 30 }}
       className={`fixed pilot-panel flex flex-col shadow-2xl z-[200] transition-all duration-300 ${
-        isFullscreen
-          ? 'inset-4 md:inset-8'
-          : `${positionClasses[position]} w-[calc(100%-48px)] md:w-[400px] h-[520px]`
+        isFullscreen ? 'pilot-panel-fullscreen' : `pilot-panel-docked ${positionClasses[position]}`
       }`}
       style={{ borderRadius: `${borderRadius}px`, ...cssVars } as React.CSSProperties}
     >
@@ -389,6 +388,7 @@ export function SitePilot({
                   key={msg.id}
                   message={msg}
                   isStreaming={streamingMessageId === msg.id}
+                  onNavigate={onNavigate}
                   isFullscreen={isFullscreen}
                 />
               ))}

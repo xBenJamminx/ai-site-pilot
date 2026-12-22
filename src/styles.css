@@ -285,3 +285,53 @@
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--pilot-border-subtle);
 }
+
+/*
+ * Panel and button placement. These live here rather than in Tailwind
+ * classes so the widget keeps its size and position even when the host
+ * site's Tailwind doesn't scan this package. Override the size with
+ * --pilot-panel-width / --pilot-panel-height on .pilot-container.
+ */
+.pilot-panel-docked {
+  width: calc(100% - 48px);
+  height: min(var(--pilot-panel-height, 600px), calc(100dvh - 8rem));
+}
+.pilot-panel-fullscreen { inset: 1rem; }
+.pilot-pos-bottom-right { bottom: 6rem; right: 1.5rem; }
+.pilot-pos-bottom-left { bottom: 6rem; left: 1.5rem; }
+.pilot-pos-top-right { top: 6rem; right: 1.5rem; }
+.pilot-pos-top-left { top: 6rem; left: 1.5rem; }
+.pilot-btn-bottom-right { bottom: 1.5rem; right: 1.5rem; }
+.pilot-btn-bottom-left { bottom: 1.5rem; left: 1.5rem; }
+
+@media (min-width: 768px) {
+  .pilot-panel-docked { width: var(--pilot-panel-width, 400px); }
+  .pilot-panel-fullscreen { inset: 2rem; }
+  .pilot-pos-bottom-right, .pilot-pos-top-right, .pilot-btn-bottom-right { right: 2rem; }
+  .pilot-pos-bottom-left, .pilot-pos-top-left, .pilot-btn-bottom-left { left: 2rem; }
+}
+.pilot-btn-top-right { top: 1.5rem; right: 1.5rem; }
+.pilot-btn-top-left { top: 1.5rem; left: 1.5rem; }
+@media (min-width: 768px) {
+  .pilot-btn-top-right { right: 2rem; }
+  .pilot-btn-top-left { left: 2rem; }
+}
+
+/* Links to pages on this site read as buttons */
+.pilot-link-internal {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.5rem;
+  background: hsl(var(--pilot-accent-h) var(--pilot-accent-s) var(--pilot-accent-l) / 0.15);
+  border: 1px solid hsl(var(--pilot-accent-h) var(--pilot-accent-s) var(--pilot-accent-l) / 0.4);
+  color: hsl(var(--pilot-accent-h) var(--pilot-accent-s) 75%);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+.pilot-link-internal:hover {
+  background: hsl(var(--pilot-accent-h) var(--pilot-accent-s) var(--pilot-accent-l) / 0.25);
+}

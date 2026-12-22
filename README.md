@@ -99,16 +99,20 @@ You can navigate users to different sections using the navigate tool.`,
 ### 3. Add the Component
 
 ```tsx
-// app/layout.tsx or components/ChatWidget.tsx
+// components/ChatWidget.tsx
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { SitePilot } from 'ai-site-pilot';
 import 'ai-site-pilot/styles.css';
 
 export function ChatWidget() {
+  const router = useRouter();
   return (
     <SitePilot
       apiEndpoint="/api/chat"
+      // Links in answers ("/pricing") change the page without a reload
+      onNavigate={(href) => router.push(href)}
       suggestions={[
         { text: 'Show me products', icon: '🛍️' },
         { text: 'Take me to contact', icon: '📧' },
@@ -124,6 +128,8 @@ export function ChatWidget() {
   );
 }
 ```
+
+Render `<ChatWidget />` once in your **root layout** (`app/layout.tsx`), not inside each page. A layout stays mounted when the visitor changes page, so the chat stays open with its conversation; inside a page, it closes and starts over on every navigation.
 
 ### 4. Add Environment Variable
 

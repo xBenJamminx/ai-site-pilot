@@ -12,9 +12,11 @@ export interface ChatMessageProps {
   isFullscreen?: boolean;
   /** Show a copy button on hover */
   showCopyButton?: boolean;
+  /** Handles clicks on links to paths on this site */
+  onNavigate?: (href: string) => void;
 }
 
-export function ChatMessage({ message, isStreaming, isFullscreen, showCopyButton = true }: ChatMessageProps) {
+export function ChatMessage({ message, isStreaming, isFullscreen, showCopyButton = true, onNavigate }: ChatMessageProps) {
   const isUser = message.role === 'user';
   const [copied, setCopied] = useState(false);
 
@@ -47,7 +49,29 @@ export function ChatMessage({ message, isStreaming, isFullscreen, showCopyButton
           message.content
         ) : (
           <div className="pilot-prose">
-            <ReactMarkdown>{message.content}</ReactMarkdown>
+            <ReactMarkdown
+              components={{
+                a: ({ href = '', children }) => {
+                  const internal = href.startsWith('/') && !href.startsWith('//');
+                  return (
+                    <a
+                      href={href}
+                      className={internal ? 'pilot-link-internal' : undefined}
+                      {...(!internal && { target: '_blank', rel: 'noopener noreferrer' })}
+                      onClick={(e) => {
+                        if (!internal || !onNavigate || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                        e.preventDefault();
+                        onNavigate(href);
+                      }}
+                    >
+                      {children}
+                    </a>
+                  );
+                },
+              }}
+            >
+              {message.content}
+            </ReactMarkdown>
             {isStreaming && (
               <span className="inline-block w-2 h-4 pilot-cursor ml-0.5 animate-pulse" />
             )}

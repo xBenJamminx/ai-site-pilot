@@ -95,6 +95,12 @@ export interface SitePilotProps {
   features?: SitePilotFeatures;
   /** Callback when a tool is called by the AI */
   onToolCall?: (toolName: string, args: Record<string, unknown>) => void | Promise<void>;
+  /**
+   * Called when a visitor clicks a link to a path on this site ("/work/retell")
+   * in an answer. Pass your router's push so the page changes without a reload
+   * and the chat stays open. Without it, links load normally.
+   */
+  onNavigate?: (href: string) => void;
   /** Generate a fallback message when AI uses tools but provides no text.
    * Use createFallbackMessageGenerator() helper for easy setup. */
   generateFallbackMessage?: (toolCalls: ToolExecution[]) => string;
