@@ -296,7 +296,7 @@
   width: calc(100% - 48px);
   height: min(var(--pilot-panel-height, 600px), calc(100dvh - 8rem));
 }
-.pilot-panel-fullscreen { inset: 1rem; }
+.pilot-panel-fullscreen { inset: 1rem; background: var(--pilot-bg); }
 .pilot-pos-bottom-right { bottom: 6rem; right: 1.5rem; }
 .pilot-pos-bottom-left { bottom: 6rem; left: 1.5rem; }
 .pilot-pos-top-right { top: 6rem; right: 1.5rem; }

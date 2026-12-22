@@ -474,16 +474,6 @@ export function SitePilot({
   const renderPanel = () => {
     if (!isOpen) return null;
 
-    // Use portal for fullscreen mode (wraps in container with CSS vars)
-    if (isFullscreen && portalContainer) {
-      return createPortal(
-        <div className="pilot-container" style={cssVars}>
-          {chatPanel}
-        </div>,
-        portalContainer
-      );
-    }
-
     // Draggable wrapper
     if (draggable && !isFullscreen) {
       return (
@@ -520,10 +510,20 @@ export function SitePilot({
         <div ref={dragConstraintsRef} className="fixed top-0 left-0 -bottom-4 -right-4 pointer-events-none z-40" />
       )}
 
-      {/* Chat Panel */}
-      <AnimatePresence>
-        {renderPanel()}
-      </AnimatePresence>
+      {/* Chat Panel. Full screen renders through a portal so no ancestor transform can
+          trap it; the portal sits outside AnimatePresence, which drops portal children. */}
+      {isFullscreen && portalContainer ? (
+        isOpen && createPortal(
+          <div className="pilot-container" style={cssVars}>
+            {chatPanel}
+          </div>,
+          portalContainer
+        )
+      ) : (
+        <AnimatePresence>
+          {renderPanel()}
+        </AnimatePresence>
+      )}
 
       {/* Toggle Button */}
       {!isOpen && (
