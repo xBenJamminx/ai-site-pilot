@@ -126,7 +126,6 @@ export function SitePilot({
     tts = true,
     fullscreen = true,
     suggestions: showSuggestionsFeature = true,
-    minimize: showMinimize = false,
     draggable = false,
     clearChat: showClearChat = false,
     summary: showSummary = false,

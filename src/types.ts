@@ -73,7 +73,7 @@ export interface SitePilotFeatures {
   fullscreen?: boolean;
   /** Show suggestion chips */
   suggestions?: boolean;
-  /** Enable minimize button to collapse to floating icon */
+  /** @deprecated No effect since 0.7.0: the close button already collapses the chat and keeps the conversation */
   minimize?: boolean;
   /** Enable dragging the chat panel around the screen */
   draggable?: boolean;

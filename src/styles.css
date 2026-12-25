@@ -5,7 +5,7 @@
  * Override these variables to customize the appearance:
  *
  * --pilot-accent: The accent color (default: amber)
- * --pilot-bg: Background color (default: #0F0720)
+ * --pilot-bg: Background color (default: #0a0a0f)
  * --pilot-text: Text color (default: white)
  * --pilot-text-muted: Muted text color (default: #a1a1aa)
  * --pilot-border: Border color (default: rgba(255,255,255,0.1))
@@ -25,8 +25,8 @@
   pointer-events: none;
 
   /* CSS custom properties for theming */
-  --pilot-bg: #0F0720;
-  --pilot-bg-95: rgba(15, 7, 32, 0.95);
+  --pilot-bg: #0a0a0f;
+  --pilot-bg-95: rgba(10, 10, 15, 0.95);
   --pilot-text: #ffffff;
   --pilot-text-muted: #a1a1aa;
   --pilot-border: rgba(255, 255, 255, 0.1);

@@ -16,7 +16,7 @@ const DEFAULT_MODEL = 'anthropic/claude-haiku-5.5';
 const DEFAULT_LIMITS = {
   /** Most recent messages kept from the conversation */
   maxMessages: 20,
-  /** Longest single message accepted, in characters */
+  /** Longest visitor message accepted, in characters. Longer answers in the history are shortened. */
   maxMessageLength: 4000,
 };
 
@@ -166,8 +166,11 @@ function toChatMessages(raw: unknown, limits: typeof DEFAULT_LIMITS): IncomingMe
     if (!m || typeof m !== 'object') return null;
     const { role, content } = m as Record<string, unknown>;
     if ((role !== 'user' && role !== 'assistant') || typeof content !== 'string') return null;
-    if (content.length > limits.maxMessageLength) return null;
-    if (content.trim()) cleaned.push({ role, content });
+    if (role === 'user' && content.length > limits.maxMessageLength) return null;
+    // An earlier answer can run past the limit, which the visitor can't help:
+    // shorten it instead of rejecting every later message.
+    const kept = content.slice(0, limits.maxMessageLength);
+    if (kept.trim()) cleaned.push({ role, content: kept });
   }
 
   while (cleaned.length && cleaned[0].role !== 'user') cleaned.shift();
@@ -378,7 +381,7 @@ export function createHandler(config: HandlerConfig) {
     const conversation = toChatMessages((raw as { messages?: unknown })?.messages, limits);
     if (!conversation) {
       return jsonError(
-        `Invalid conversation. Send at most ${limits.maxMessages} messages of at most ${limits.maxMessageLength} characters, ending with a user message.`,
+        `Invalid conversation. Send messages of at most ${limits.maxMessageLength} characters, ending with a user message.`,
         400
       );
     }

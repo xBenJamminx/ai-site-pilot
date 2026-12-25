@@ -291,10 +291,13 @@ export const POST = createHandler({
 // components/ChatWidget.tsx
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { SitePilot } from 'ai-site-pilot';
 import 'ai-site-pilot/styles.css';
 
+// Render once in the root layout (app/layout.tsx) so the chat survives page changes
 export function ChatWidget() {
+  const router = useRouter();
   const handleToolCall = (name: string, args: Record<string, unknown>) => {
     switch (name) {
       case 'navigate_to_section':
@@ -315,6 +318,7 @@ export function ChatWidget() {
     <SitePilot
       apiEndpoint="/api/chat"
       onToolCall={handleToolCall}
+      onNavigate={(href) => router.push(href)}
       suggestions={[
         { text: 'What classes do you offer?', icon: '💃' },
         { text: 'Meet the teachers', icon: '👩‍🏫' },
@@ -435,29 +439,48 @@ interface SitePilotProps {
   apiEndpoint: string;
 
   // Tool handling
-  onToolCall?: (name: string, args: Record<string, unknown>) => void;
-  generateFallbackMessage?: (toolName: string, args: Record<string, unknown>) => string;
+  onToolCall?: (name: string, args: Record<string, unknown>) => void | Promise<void>;
+  // Use createFallbackMessageGenerator() to build this
+  generateFallbackMessage?: (toolCalls: Array<{ name: string; args: Record<string, unknown> }>) => string;
+
+  // Links in answers to paths on this site ("/pricing"): pass your router's push
+  onNavigate?: (href: string) => void;
 
   // UI customization
+  title?: string;
+  subtitle?: string;
+  avatar?: ReactNode;
   suggestions?: Array<{ text: string; icon?: string }>;
   welcomeMessage?: string;
   placeholder?: string;
   defaultOpen?: boolean;
-  position?: 'bottom-right' | 'bottom-left';
+  className?: string;
 
-  // Theme
+  // Theme (colors are CSS values)
   theme?: {
+    position?: 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
+    borderRadius?: number;
     accent?: 'amber' | 'pink' | 'blue' | 'green' | 'purple' | 'red' | 'cyan' | 'orange';
     accentColor?: string;  // Hex color (overrides accent)
+    accentColorDark?: string;
     backgroundColor?: string;
-    radius?: number;
+    textColor?: string;
+    textMutedColor?: string;
+    borderColor?: string;
+    userMessageBg?: string;
+    assistantMessageBg?: string;
   };
 
-  // Features
+  // Features (the first four are on by default)
   features?: {
-    speech?: boolean;      // Voice input
-    tts?: boolean;         // Text-to-speech
-    fullscreen?: boolean;  // Fullscreen toggle
+    speech?: boolean;       // Voice input
+    tts?: boolean;          // Read answers aloud
+    fullscreen?: boolean;   // Full screen button
+    suggestions?: boolean;  // Suggestion chips
+    draggable?: boolean;    // Move the panel
+    clearChat?: boolean;    // "Start over" in the menu
+    summary?: boolean;      // "Summarize chat" in the menu
+    exportChat?: boolean;   // "Download chat" in the menu
   };
 }
 ```
