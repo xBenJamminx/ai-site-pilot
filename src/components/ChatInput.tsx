@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useRef } from 'react';
 import { Send, Mic, MicOff } from 'lucide-react';
 
 export interface ChatInputProps {
@@ -24,10 +24,17 @@ export function ChatInput({
   onToggleListening,
   showMic = false,
 }: ChatInputProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (value.trim() && !disabled) {
       onSubmit();
+      // Clicking Send moves focus to the button. Put it back in the box so the
+      // visitor can keep typing, except on touch screens, where focusing would
+      // pop the keyboard back up after they dismissed it.
+      const touch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+      if (!touch && document.activeElement !== inputRef.current) inputRef.current?.focus();
     }
   };
 
@@ -35,12 +42,13 @@ export function ChatInput({
     <form onSubmit={handleSubmit} className="p-4 pilot-border-top">
       <div className="flex items-center gap-2 pilot-input-container px-4 py-3 transition-colors">
         <input
+          ref={inputRef}
           type="text"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className="bg-transparent flex-1 outline-none text-sm pilot-input"
           placeholder={isListening ? 'Listening...' : placeholder}
-          disabled={disabled}
+          aria-label={placeholder}
         />
         {showMic && onToggleListening && (
           <button

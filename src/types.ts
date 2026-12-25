@@ -2,6 +2,8 @@
  * Core types for ai-site-pilot
  */
 
+import type { ReactNode } from 'react';
+
 // Chat message types
 export interface ChatMessage {
   id: string;
@@ -71,12 +73,16 @@ export interface SitePilotFeatures {
   fullscreen?: boolean;
   /** Show suggestion chips */
   suggestions?: boolean;
-  /** Enable minimize button to collapse to floating icon */
+  /** @deprecated No effect since 0.7.0: the close button already collapses the chat and keeps the conversation */
   minimize?: boolean;
   /** Enable dragging the chat panel around the screen */
   draggable?: boolean;
   /** Enable clear chat button to reset conversation */
   clearChat?: boolean;
+  /** Enable a button that asks the AI to summarize the conversation */
+  summary?: boolean;
+  /** Enable a button that downloads the conversation as Markdown */
+  exportChat?: boolean;
 }
 
 // Main component props
@@ -91,6 +97,12 @@ export interface SitePilotProps {
   features?: SitePilotFeatures;
   /** Callback when a tool is called by the AI */
   onToolCall?: (toolName: string, args: Record<string, unknown>) => void | Promise<void>;
+  /**
+   * Called when a visitor clicks a link to a path on this site ("/work/retell")
+   * in an answer. Pass your router's push so the page changes without a reload
+   * and the chat stays open. Without it, links load normally.
+   */
+  onNavigate?: (href: string) => void;
   /** Generate a fallback message when AI uses tools but provides no text.
    * Use createFallbackMessageGenerator() helper for easy setup. */
   generateFallbackMessage?: (toolCalls: ToolExecution[]) => string;
@@ -98,6 +110,12 @@ export interface SitePilotProps {
   defaultOpen?: boolean;
   /** Placeholder text for input */
   placeholder?: string;
+  /** Title in the panel header */
+  title?: string;
+  /** Status line under the title */
+  subtitle?: string;
+  /** Logo shown at the top left of the panel. Defaults to a sparkle icon. */
+  avatar?: ReactNode;
   /** Welcome message shown before first interaction */
   welcomeMessage?: string;
   /** Custom class name for the container */

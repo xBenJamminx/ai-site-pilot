@@ -5,13 +5,15 @@
 
 AI chat widget that can **control and navigate your website**. Unlike typical chatbots that just answer questions, Site Pilot can take actions—scroll to sections, open modals, filter content, and more.
 
-Works with any AI model through [Vercel AI Gateway](https://vercel.com/ai-gateway).
+Works with any model: Claude, GPT, Gemini, DeepSeek and more through [Vercel AI Gateway](https://vercel.com/ai-gateway), or any OpenAI-compatible API, with your own API key.
 
 ## Features
 
 - 🎯 **Tool System** - Define custom actions the AI can take on your site
 - 🌊 **Streaming** - Real-time streaming responses
-- 🤖 **Any Model** - GPT-4, Claude, Gemini, Llama - just change one string
+- 🤖 **Any model** - Claude Haiku 5.5 by default; switch to DeepSeek, GPT, Gemini or any other model with one string
+- 💬 **Always answers** - after a tool call the AI follows up in words instead of going silent
+- 💸 **Cheap to run** - defaults to a low-cost model, and visitor input is size-limited
 - 🎤 **Speech** - Voice input and text-to-speech output
 - 🎨 **Themeable** - CSS variables for easy customization
 - 📱 **Responsive** - Works on all screen sizes
@@ -59,9 +61,9 @@ import 'ai-site-pilot/styles.css';
 
 ## Quick Start
 
-### 1. Set Up Vercel AI Gateway
+### 1. Get an API Key
 
-Enable [AI Gateway](https://vercel.com/ai-gateway) on your Vercel team. Deployed on Vercel, auth works automatically through `VERCEL_OIDC_TOKEN`. Locally, run `vercel env pull` or create an `AI_GATEWAY_API_KEY`.
+Bring your own key. The simplest is an [AI Gateway](https://vercel.com/ai-gateway) API key, which reaches every major provider: set it as `AI_GATEWAY_API_KEY`. Deployed on Vercel, the project's `VERCEL_OIDC_TOKEN` also works. Prefer another provider? Pass `baseURL` and `apiKey` for any OpenAI-compatible API (OpenAI, OpenRouter, DeepSeek, Ollama and so on).
 
 ### 2. Create the API Route
 
@@ -97,16 +99,20 @@ You can navigate users to different sections using the navigate tool.`,
 ### 3. Add the Component
 
 ```tsx
-// app/layout.tsx or components/ChatWidget.tsx
+// components/ChatWidget.tsx
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { SitePilot } from 'ai-site-pilot';
 import 'ai-site-pilot/styles.css';
 
 export function ChatWidget() {
+  const router = useRouter();
   return (
     <SitePilot
       apiEndpoint="/api/chat"
+      // Links in answers ("/pricing") change the page without a reload
+      onNavigate={(href) => router.push(href)}
       suggestions={[
         { text: 'Show me products', icon: '🛍️' },
         { text: 'Take me to contact', icon: '📧' },
@@ -123,6 +129,8 @@ export function ChatWidget() {
 }
 ```
 
+Render `<ChatWidget />` once in your **root layout** (`app/layout.tsx`), not inside each page. A layout stays mounted when the visitor changes page, so the chat stays open with its conversation; inside a page, it closes and starts over on every navigation.
+
 ### 4. Add Environment Variable
 
 ```bash
@@ -136,14 +144,24 @@ That's it!
 
 ## Available Models
 
-Change the `model` string to use any model:
+Change the `model` string to switch models. Any model on AI Gateway works; these were tested with the built-in tool loop:
 
-| Model | ID | Notes |
-|-------|-----|-------|
-| Claude Haiku 5.5 | `anthropic/claude-haiku-5.5` | Fast, reliable tool calls (default) |
-| GPT-4o | `openai/gpt-4o` | Best overall |
-| Claude 3.5 Sonnet | `anthropic/claude-3.5-sonnet` | Best for coding |
-| Llama 3.1 70B | `meta-llama/llama-3.1-70b-instruct` | Open source |
+| Model | ID | Price per 1M tokens (in / out) | Notes |
+|-------|-----|------|-------|
+| Claude Haiku 5.5 | `anthropic/claude-haiku-5.5` | $0.10 / $0.50 | Default. Cheapest, short answers, stays on topic |
+| DeepSeek V4.1 Flash | `deepseek/deepseek-v4.1-flash` | $0.30 / $1.20 | Same tool accuracy, longer and chattier answers |
+| Claude Sonnet 5.5 | `anthropic/claude-sonnet-5.5` | $2 / $10 | Better answers for content-heavy sites |
+
+Using another provider directly:
+
+```typescript
+createHandler({
+  baseURL: 'https://api.openai.com/v1',
+  apiKey: process.env.OPENAI_API_KEY,
+  model: 'gpt-5-mini',
+  systemPrompt: '...',
+});
+```
 
 See all models at [vercel.com/ai-gateway/models](https://vercel.com/ai-gateway/models)
 
@@ -204,11 +222,14 @@ createHandler({
   systemPrompt: '...',         // Or write your own prompt
 
   // Optional
-  apiKey: process.env.AI_GATEWAY_API_KEY,  // Defaults to AI_GATEWAY_API_KEY, then VERCEL_OIDC_TOKEN
-  model: 'anthropic/claude-haiku-5.5',
+  apiKey: process.env.AI_GATEWAY_API_KEY,  // Your key. Defaults to AI_GATEWAY_API_KEY, then VERCEL_OIDC_TOKEN
+  baseURL: 'https://ai-gateway.vercel.sh/v1',  // Or any OpenAI-compatible API
+  model: 'anthropic/claude-haiku-5.5',         // Any model ID your provider serves
   tools: [myTool1, myTool2],
-  temperature: 0.7,
+  effort: 'low',               // Reasoning effort for models that think first
+  temperature: undefined,      // Only sent when set; some models reject it
   maxTokens: 2048,
+  limits: { maxMessages: 20, maxMessageLength: 4000 },  // What a visitor can send
 });
 ```
 
@@ -221,8 +242,21 @@ Main chat widget component.
   apiEndpoint="/api/chat"
   suggestions={[{ text: 'Help me', icon: '❓' }]}
   onToolCall={(name, args) => { /* handle tool calls */ }}
+  onNavigate={(href) => router.push(href)}  // Links to your own pages, without a reload
   theme={{ accent: 'pink' }}  // or accentColor: '#ec4899'
-  features={{ speech: true, tts: true }}
+  title="AI Assistant"
+  subtitle="Ready to help"
+  avatar={<MyLogo />}          // Defaults to a sparkle icon
+  features={{
+    speech: true,       // Voice input (on by default)
+    tts: true,          // Read answers aloud (on by default)
+    fullscreen: true,   // Full screen button (on by default)
+    suggestions: true,  // Suggestion chips (on by default)
+    draggable: false,   // Let visitors move the panel
+    clearChat: false,   // "Start over" in the menu
+    summary: false,     // "Summarize chat" in the menu
+    exportChat: false,  // "Download chat" in the menu
+  }}
   welcomeMessage="Hi! How can I help?"
   placeholder="Type a message..."
   defaultOpen={false}
@@ -322,7 +356,31 @@ const generateFallback = createFallbackMessageGenerator({
 - React 18+ or React 19
 - Next.js 13+ (for API routes)
 - Tailwind CSS (for responsive styles)
-- Vercel AI Gateway access ([vercel.com/ai-gateway](https://vercel.com/ai-gateway))
+- An API key for [Vercel AI Gateway](https://vercel.com/ai-gateway) or any OpenAI-compatible API
+
+## Upgrading from 0.6
+
+0.7 replaces the `provider` option with `baseURL`, so one handler reaches every provider. Requests go to Vercel AI Gateway unless you set it. If you used OpenRouter or Google directly, keep your key and change the handler:
+
+```typescript
+// OpenRouter (was the default in 0.6)
+createHandler({
+  baseURL: 'https://openrouter.ai/api/v1',
+  apiKey: process.env.OPENROUTER_API_KEY,
+  model: 'google/gemini-2.5-flash-lite',  // Same IDs as before
+  systemPrompt: '...',
+});
+
+// Google (was provider: 'google')
+createHandler({
+  baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai',
+  apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+  model: 'gemini-2.5-flash-lite',
+  systemPrompt: '...',
+});
+```
+
+`temperature` is no longer sent unless you set it. The full list is in [CHANGELOG.md](https://github.com/xBenJamminx/ai-site-pilot/blob/main/CHANGELOG.md).
 
 ## Troubleshooting
 
