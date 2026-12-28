@@ -85,6 +85,9 @@ export interface SitePilotFeatures {
   exportChat?: boolean;
 }
 
+/** Return true from onToolCall to replace a built-in action */
+export type ToolCallResult = void | boolean;
+
 // Main component props
 export interface SitePilotProps {
   /** API endpoint for chat (e.g., '/api/chat') */
@@ -95,8 +98,12 @@ export interface SitePilotProps {
   suggestions?: Suggestion[];
   /** Feature toggles */
   features?: SitePilotFeatures;
-  /** Callback when a tool is called by the AI */
-  onToolCall?: (toolName: string, args: Record<string, unknown>) => void | Promise<void>;
+  /**
+   * Callback when a tool is called by the AI. It also receives the built-in
+   * actions ("pilot_go_to_page" and so on); return true to handle one yourself
+   * instead of the default behavior.
+   */
+  onToolCall?: (toolName: string, args: Record<string, unknown>) => ToolCallResult | Promise<ToolCallResult>;
   /**
    * Called when a visitor clicks a link to a path on this site ("/work/retell")
    * in an answer. Pass your router's push so the page changes without a reload
@@ -108,6 +115,15 @@ export interface SitePilotProps {
   generateFallbackMessage?: (toolCalls: ToolExecution[]) => string;
   /** Initial open state */
   defaultOpen?: boolean;
+  /** Controls whether the panel is open. Leave it out to let the widget manage it. */
+  open?: boolean;
+  /** Called when the visitor opens or closes the panel */
+  onOpenChange?: (open: boolean) => void;
+  /**
+   * Keep the conversation in the browser tab (sessionStorage), so it survives a
+   * full page load. Turn it on for sites that reload on every page. Off by default.
+   */
+  persist?: boolean;
   /** Placeholder text for input */
   placeholder?: string;
   /** Title in the panel header */

@@ -9,6 +9,7 @@ import { useSpeech } from '../hooks/useSpeech';
 import { ChatMessage } from './ChatMessage';
 import { ChatInput } from './ChatInput';
 import { Suggestions } from './Suggestions';
+import { createBuiltInActions, isBuiltInAction } from '../actions';
 import type { SitePilotProps, ChatMessage as ChatMessageType, AccentPreset } from '../types';
 
 // Accent color presets (HSL values)
@@ -86,6 +87,9 @@ export function SitePilot({
   onNavigate,
   generateFallbackMessage,
   defaultOpen = false,
+  open,
+  onOpenChange,
+  persist = false,
   placeholder = 'Type a message...',
   welcomeMessage = "Hi! I'm here to help you navigate and explore. What would you like to know?",
   className = '',
@@ -132,7 +136,13 @@ export function SitePilot({
     exportChat: showExport = false,
   } = features;
 
-  const [isOpen, setIsOpen] = useState(defaultOpen);
+  const [ownOpen, setOwnOpen] = useState(defaultOpen);
+  const isOpen = open ?? ownOpen;
+  const openKey = persist ? `ai-site-pilot:open:${apiEndpoint}` : undefined;
+  const setIsOpen = useCallback((next: boolean) => {
+    setOwnOpen(next);
+    onOpenChange?.(next);
+  }, [onOpenChange]);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -141,7 +151,8 @@ export function SitePilot({
   useEffect(() => {
     if (!menuOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+      // Inside a shadow root e.target is the host element, so look at the real path
+      if (menuRef.current && !e.composedPath().includes(menuRef.current)) setMenuOpen(false);
     };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
     document.addEventListener('mousedown', onDown);
@@ -152,16 +163,43 @@ export function SitePilot({
     };
   }, [menuOpen]);
   const [showSuggestions, setShowSuggestions] = useState(true);
-  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
+  const [portalContainer, setPortalContainer] = useState<Element | DocumentFragment | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const dragConstraintsRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   // Set up portal container for fullscreen mode (renders outside any transform context)
   useEffect(() => {
-    setPortalContainer(document.body);
+    // Inside a shadow root, stay in it: the styles don't reach document.body
+    const root = containerRef.current?.getRootNode();
+    setPortalContainer(root instanceof ShadowRoot ? root : document.body);
   }, []);
+
+  // Built-in actions, for handlers that turn them on. Only their reserved names
+  // are handled here; every other tool goes to onToolCall alone.
+  const actionOptionsRef = useRef<{ onNavigate?: (href: string) => void; color?: string }>({});
+  actionOptionsRef.current = {
+    onNavigate,
+    color: accentHSL ? `hsl(${accentHSL.h}, ${accentHSL.s}%, ${accentHSL.l}%)` : undefined,
+  };
+  const [actions] = useState(() => createBuiltInActions(() => actionOptionsRef.current));
+
+  useEffect(() => {
+    void actions.resume();
+  }, [actions]);
+
+  const handleToolCall = useCallback(
+    async (name: string, args: Record<string, unknown>) => {
+      const handled = await onToolCall?.(name, args);
+      if (handled === true || !isBuiltInAction(name)) return;
+      // Full screen covers the page the visitor is being shown
+      setIsFullscreen(false);
+      await actions.run(name, args);
+    },
+    [onToolCall, actions]
+  );
 
   // Initial welcome message
   const initialMessages: ChatMessageType[] = welcomeMessage
@@ -186,10 +224,35 @@ export function SitePilot({
   } = useChat({
     apiEndpoint,
     initialMessages,
-    onToolCall,
+    onToolCall: handleToolCall,
     generateFallbackMessage,
+    storageKey: persist ? `ai-site-pilot:chat:${apiEndpoint}` : undefined,
     onStreamStart: () => setShowSuggestions(false),
+    onStreamEnd: () => actions.finish(),
   });
+
+  // Reopen the panel after a page load if it was open before
+  const openRestoredRef = useRef(false);
+  useEffect(() => {
+    if (!openKey) return;
+    try {
+      if (openRestoredRef.current) {
+        sessionStorage.setItem(openKey, isOpen ? '1' : '0');
+        return;
+      }
+      openRestoredRef.current = true;
+      const saved = sessionStorage.getItem(openKey);
+      if (saved && (saved === '1') !== isOpen) setIsOpen(saved === '1');
+    } catch {
+      // Storage is blocked: start closed on every page
+    }
+  }, [openKey, isOpen, setIsOpen]);
+
+  // Suggestions are for starting a conversation, not for a restored one
+  const hasUserMessage = messages.some((m) => m.role === 'user');
+  useEffect(() => {
+    if (hasUserMessage) setShowSuggestions(false);
+  }, [hasUserMessage]);
 
   const {
     isSupported: speechSupported,
@@ -503,7 +566,7 @@ export function SitePilot({
   };
 
   return (
-    <div className={`pilot-container ${className}`} style={cssVars}>
+    <div ref={containerRef} className={`pilot-container ${className}`} style={cssVars}>
       {/* Drag constraints for draggable mode */}
       {draggable && (
         <div ref={dragConstraintsRef} className="fixed top-0 left-0 -bottom-4 -right-4 pointer-events-none z-40" />
