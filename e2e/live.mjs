@@ -1,4 +1,5 @@
 // The whole thing with a real model: npm run test:live, with AI_GATEWAY_API_KEY set.
+// Or any OpenAI-compatible API: LIVE_BASE_URL, LIVE_MODEL and, if it needs one, LIVE_API_KEY.
 // Costs a fraction of a cent. Not part of the other test runs.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -13,17 +14,21 @@ const pages = {
     <section id="pro"><h2>Pro plan</h2><p>Pro costs $47 a month.</p></section>${spacer}`,
 };
 
-if (!process.env.AI_GATEWAY_API_KEY) throw new Error('Set AI_GATEWAY_API_KEY to run the live test');
+const { AI_GATEWAY_API_KEY, LIVE_BASE_URL, LIVE_API_KEY, LIVE_MODEL } = process.env;
+if (!AI_GATEWAY_API_KEY && !LIVE_BASE_URL) throw new Error('Set AI_GATEWAY_API_KEY or LIVE_BASE_URL to run the live test');
+const provider = LIVE_BASE_URL ? { baseURL: LIVE_BASE_URL, apiKey: LIVE_API_KEY || 'none' } : {};
+// A model on your own computer can take minutes for one answer
+const answerTimeout = LIVE_BASE_URL ? 600_000 : 60_000;
 
 let t;
-before(async () => { t = await setup({ pages, handlerConfig: (site) => ({ site, model: process.env.LIVE_MODEL }) }); });
+before(async () => { t = await setup({ pages, handlerConfig: (site) => ({ site, model: LIVE_MODEL, ...provider }) }); });
 after(() => t.close());
 
 /** Ask one question in a fresh chat on the home page. Collects the tools the model called. */
 async function ask(question) {
   const page = await t.open('<script src="/widget.js" data-api-endpoint="/api/chat" data-open defer></script>');
   await page.getByRole('textbox').fill(question);
-  const response = page.waitForResponse('**/api/chat');
+  const response = page.waitForResponse('**/api/chat', { timeout: answerTimeout });
   await page.getByRole('textbox').press('Enter');
   const events = (await (await response).text()).split('\n').filter((l) => l.startsWith('data: ')).map((l) => JSON.parse(l.slice(6)));
   const tools = events.filter((e) => e.type === 'tool').map(({ name, args }) => ({ name, args }));

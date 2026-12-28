@@ -1,0 +1,34 @@
+name: Live test with local open models (temporary)
+
+on:
+  push:
+    branches: [claude/project-thread-hmqlh0]
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ['qwen2.5:7b', 'qwen3:8b', 'llama3.1:8b']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: curl -fsSL https://ollama.com/install.sh | sh
+      - run: |
+          sudo systemctl stop ollama || true
+          OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_KEEP_ALIVE=1h nohup ollama serve > ollama.log 2>&1 &
+          sleep 5
+          ollama pull "$LIVE_MODEL"
+          npm run test:live
+        env:
+          LIVE_MODEL: ${{ matrix.model }}
+          LIVE_BASE_URL: http://127.0.0.1:11434/v1
