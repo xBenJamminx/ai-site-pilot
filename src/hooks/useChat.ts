@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import type { ChatMessage, ToolCallResult, ToolExecution } from '../types';
+import { useIsomorphicLayoutEffect } from './useIsomorphicLayoutEffect';
 import { describeBuiltInAction } from '../actions/definitions';
 import { parseSSEStream } from '../api/streaming';
 
@@ -128,9 +129,10 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   const abortControllerRef = useRef<AbortController | null>(null);
 
   // Restore after mounting rather than in the initial state, so the first
-  // render matches what a server rendered.
+  // render matches what a server rendered. Layout effects run as the screen
+  // changes, so nothing is lost when the page goes away right after.
   const restoredRef = useRef(false);
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!storageKey || restoredRef.current) return;
     restoredRef.current = true;
     const saved = loadMessages(storageKey);
@@ -138,7 +140,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   }, [storageKey]);
 
   const firstSaveRef = useRef(true);
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!storageKey) return;
     // The first run still holds the greeting, not the restored conversation
     if (firstSaveRef.current) {

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, MessageCircle, Sparkles, Volume2, VolumeX, Maximize2, Minimize2, GripVertical, RotateCcw, Download, Bot, Loader2, MoreHorizontal, AlignLeft, Check } from 'lucide-react';
 import { useChat } from '../hooks/useChat';
+import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect';
 import { useSpeech } from '../hooks/useSpeech';
 import { ChatMessage } from './ChatMessage';
 import { ChatInput } from './ChatInput';
@@ -233,7 +234,7 @@ export function SitePilot({
 
   // Reopen the panel after a page load if it was open before
   const openRestoredRef = useRef(false);
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!openKey) return;
     try {
       if (openRestoredRef.current) {

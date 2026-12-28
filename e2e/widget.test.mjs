@@ -97,6 +97,21 @@ test('open, close, toggle, init again and destroy', async () => {
   await page.close();
 });
 
+test('the open panel is remembered at once, even when the page goes away right after', async () => {
+  const page = await t.open(TAG);
+  await page.evaluate(() => {
+    window.SitePilot.open();
+    window.SitePilot.close();
+    window.SitePilot.open();
+    window.SitePilot.init({ apiEndpoint: '/api/chat', title: 'Second' });
+  });
+  await page.getByText('Second').waitFor();
+  await page.evaluate(() => { window.SitePilot.close(); location.reload(); });
+  await page.waitForLoadState();
+  await page.getByRole('button', { name: 'Open chat' }).waitFor();
+  await page.close();
+});
+
 test('the menu, full screen and theme work inside the shadow root', async () => {
   const page = await t.open(`<script>window.SitePilotConfig = { apiEndpoint: '/api/chat', defaultOpen: true, features: { clearChat: true },
     theme: { accentColor: '#00ff00', position: 'top-left' } }</script><script src="/widget.js" defer></script>`);
