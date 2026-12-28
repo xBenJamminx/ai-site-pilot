@@ -1,0 +1,7 @@
+{
+  "name": "example-astro",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "astro dev", "build": "astro build", "start": "node ./dist/server/entry.mjs" },
+  "dependencies": { "@astrojs/node": "^11.2.2", "ai-site-pilot": "^0.8.0", "astro": "^7.5.3" }
+}

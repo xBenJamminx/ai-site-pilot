@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.8.0
+
+Works on any website, not only React with Next.js and Tailwind. Nothing changes for 0.7 code: see [Upgrading from 0.7](README.md#upgrading-from-07).
+
+### Added
+
+- A script-tag build, `dist/widget.js`: one tag puts the chat on any page, inside a Shadow DOM. `window.SitePilot` has `registerAction`, `init`, `open`, `close`, `toggle` and `destroy`. The same build can be imported from `ai-site-pilot/widget`.
+- `ai-site-pilot/standalone.css`: compiled styles for sites without Tailwind.
+- `site` on `createHandler`, and `createSiteReader`: read the site's pages instead of writing `siteContent`. Follows `robots.txt`, has size limits, refreshes itself, and merges with what you write.
+- Built-in actions: go to a page, scroll to a section, highlight an element. On with `site`, or with `builtInActions: true`.
+- `toNodeHandler` in `ai-site-pilot/node`, for Express and plain Node servers.
+- `allowedOrigins`, for a site and endpoint on different domains.
+- `persist`, `open` and `onOpenChange` on `<SitePilot />`.
+- Examples for Next.js, React Router, Astro, SvelteKit, Hono on Cloudflare Workers, Express and plain HTML.
+
+### Changed
+
+- `react` and `react-dom` are optional peer dependencies, since the backend and the script tag don't need them.
+- The model stops when the visitor leaves in the middle of an answer.
+- Streaming responses no longer send `Connection: keep-alive`, which HTTP/2 servers reject, and ask proxies not to buffer them.
+
+### Fixed
+
+- `createHandler` no longer crashes on runtimes without `process`, such as Cloudflare Workers.
+- The ⋯ menu and full screen work when the widget is inside a Shadow DOM.
+
 ## 0.7.0
 
 ### Breaking

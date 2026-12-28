@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Acme Studio</title>
+
+    <!-- The endpoint is a server you run, such as ../hono-cloudflare -->
+    <script>
+      window.SitePilotConfig = {
+        apiEndpoint: 'http://localhost:8787/api/chat',
+        title: 'Ask Acme',
+        theme: { accent: 'blue' },
+        suggestions: ['Show me the plans', 'How do I reach you?'],
+        // Handlers for tools you define in createHandler, by name
+        actions: {
+          open_plan: ({ id }) => { document.getElementById(id).open = true; },
+        },
+      };
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/ai-site-pilot@0.8/dist/widget.js" defer></script>
+  </head>
+  <body style="font-family: system-ui">
+    <h1>Acme Studio</h1>
+    <section id="plans" style="min-height: 90vh">
+      <h2>Plans</h2>
+      <details id="starter"><summary>Starter</summary>$9 a month</details>
+      <details id="pro"><summary>Pro</summary>$29 a month</details>
+    </section>
+    <section id="contact" style="min-height: 90vh">
+      <h2>Contact</h2>
+      <p>hello@acme.example</p>
+    </section>
+  </body>
+</html>
