@@ -43,4 +43,5 @@ export type {
   SitePilotTheme,
   SitePilotFeatures,
   SitePilotProps,
+  ToolCallResult,
 } from './types';

@@ -1,0 +1,13 @@
+/* Start from the browser's defaults: nothing is inherited from the page */
+:host {
+  all: initial;
+  font-family: var(--pilot-font, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji');
+  font-size: 16px;
+}
+
+.pilot-avatar-image {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}

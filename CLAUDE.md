@@ -12,6 +12,21 @@ A drop-in AI chat widget that can **control and navigate websites**. The AI can 
 - Auto-generates system prompts from site content
 - Streaming responses with tool execution
 
+## Which setup to use
+
+| The site | Widget | Styles |
+|---|---|---|
+| React app with Tailwind | `<SitePilot />` in the root layout | `ai-site-pilot/styles.css` plus the Tailwind scan below |
+| React app without Tailwind | `<SitePilot />` in the root layout | `ai-site-pilot/standalone.css`, nothing to configure |
+| Vue, Svelte, Astro, Vite | `init()` from `ai-site-pilot/widget` | None needed |
+| Plain HTML, WordPress, Webflow, Shopify | `<script src=".../dist/widget.js" data-api-endpoint="...">` | None needed |
+
+- **Backend:** `createHandler` is a standard `Request` to `Response` function. Working projects for Next.js, React Router, Astro, SvelteKit, Hono on Cloudflare Workers and Express are in `/examples` of the repository. Express needs `toNodeHandler` from `ai-site-pilot/node`.
+- **Different domains for site and endpoint:** set `allowedOrigins` and route `OPTIONS` to the same handler.
+- **Content:** import the site's own data files into `siteContent` when there are any. Otherwise `site: 'https://...'` reads the public pages.
+- **Going to pages, scrolling and highlighting** are built in: `builtInActions: true` (the default with `site`). Don't write tools for those. Don't add tools that submit forms, buy or delete unless the site owner asks.
+- The API key stays on the server. Never put it in client code or in the script tag.
+
 ## IMPORTANT: Keeping Chatbot in Sync with Site Content
 
 **The chatbot must always reflect the current site content.** To achieve this:
@@ -186,7 +201,9 @@ Never just describe where something is - take the user there!
 npm install ai-site-pilot
 ```
 
-### 2. Configure Tailwind (Required)
+### 2. Styles
+
+Without Tailwind, import `ai-site-pilot/standalone.css` in step 4 and skip this step. With Tailwind, let it scan the package:
 
 **Tailwind v4** (CSS-based):
 ```css
@@ -293,7 +310,7 @@ export const POST = createHandler({
 
 import { useRouter } from 'next/navigation';
 import { SitePilot } from 'ai-site-pilot';
-import 'ai-site-pilot/styles.css';
+import 'ai-site-pilot/styles.css'; // Without Tailwind: 'ai-site-pilot/standalone.css'
 
 // Render once in the root layout (app/layout.tsx) so the chat survives page changes
 export function ChatWidget() {

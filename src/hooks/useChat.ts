@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, useCallback, useRef } from 'react';
-import type { ChatMessage, ToolExecution } from '../types';
+import type { ChatMessage, ToolCallResult, ToolExecution } from '../types';
+import { useIsomorphicLayoutEffect } from './useIsomorphicLayoutEffect';
+import { describeBuiltInAction } from '../actions/definitions';
 import { parseSSEStream } from '../api/streaming';
 
 /**
@@ -12,6 +14,9 @@ function generateSmartFallback(toolCalls: ToolExecution[]): string {
   if (toolCalls.length === 0) return '';
 
   const messages = toolCalls.map(({ name, args }) => {
+    const builtIn = describeBuiltInAction(name, args);
+    if (builtIn) return builtIn;
+
     // Convert snake_case to readable format
     const readableName = name
       .replace(/_/g, ' ')
@@ -55,7 +60,7 @@ export interface UseChatOptions {
   /** Initial messages */
   initialMessages?: ChatMessage[];
   /** Callback when a tool is called */
-  onToolCall?: (toolName: string, args: Record<string, unknown>) => void | Promise<void>;
+  onToolCall?: (toolName: string, args: Record<string, unknown>) => ToolCallResult | Promise<ToolCallResult>;
   /** Callback when streaming starts */
   onStreamStart?: () => void;
   /** Callback when streaming ends */
@@ -63,6 +68,32 @@ export interface UseChatOptions {
   /** Generate a fallback message when AI uses tools but provides no text.
    * If not provided, uses a generic fallback message. */
   generateFallbackMessage?: (toolCalls: ToolExecution[]) => string;
+  /** Keep the conversation in sessionStorage under this key, so it survives a page load */
+  storageKey?: string;
+}
+
+/** Messages kept in the browser tab when the conversation is stored */
+const MAX_STORED_MESSAGES = 40;
+
+function loadMessages(key: string): ChatMessage[] {
+  try {
+    const saved: unknown = JSON.parse(sessionStorage.getItem(key) || '[]');
+    if (!Array.isArray(saved)) return [];
+    return (saved as ChatMessage[])
+      // An answer that was cut off before its first word has nothing to show
+      .filter((m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string' && m.content)
+      .map((m) => ({ ...m, timestamp: new Date(m.timestamp) }));
+  } catch {
+    return [];
+  }
+}
+
+function saveMessages(key: string, messages: ChatMessage[]) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(messages.slice(-MAX_STORED_MESSAGES)));
+  } catch {
+    // Storage is full or blocked: the chat still works on this page
+  }
 }
 
 export interface UseChatReturn {
@@ -88,7 +119,7 @@ export interface UseChatReturn {
  * Hook for managing chat state and streaming
  */
 export function useChat(options: UseChatOptions): UseChatReturn {
-  const { apiEndpoint, initialMessages = [], onToolCall, onStreamStart, onStreamEnd, generateFallbackMessage } = options;
+  const { apiEndpoint, initialMessages = [], onToolCall, onStreamStart, onStreamEnd, generateFallbackMessage, storageKey } = options;
 
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [input, setInput] = useState('');
@@ -96,6 +127,28 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  // Restore after mounting rather than in the initial state, so the first
+  // render matches what a server rendered. Layout effects run as the screen
+  // changes, so nothing is lost when the page goes away right after.
+  const restoredRef = useRef(false);
+  useIsomorphicLayoutEffect(() => {
+    if (!storageKey || restoredRef.current) return;
+    restoredRef.current = true;
+    const saved = loadMessages(storageKey);
+    if (saved.length > 0) setMessages(saved);
+  }, [storageKey]);
+
+  const firstSaveRef = useRef(true);
+  useIsomorphicLayoutEffect(() => {
+    if (!storageKey) return;
+    // The first run still holds the greeting, not the restored conversation
+    if (firstSaveRef.current) {
+      firstSaveRef.current = false;
+      return;
+    }
+    saveMessages(storageKey, messages);
+  }, [storageKey, messages]);
 
   const addMessage = useCallback((message: Omit<ChatMessage, 'id' | 'timestamp'>) => {
     const newMessage: ChatMessage = {

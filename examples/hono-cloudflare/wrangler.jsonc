@@ -1,0 +1,11 @@
+{
+  "name": "site-chat",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "vars": {
+    // The site the assistant answers about, and that may use this endpoint
+    "SITE_URL": "https://www.example.com"
+  }
+  // The key is a secret: npx wrangler secret put AI_GATEWAY_API_KEY
+  // For local development, put AI_GATEWAY_API_KEY=... in .dev.vars
+}

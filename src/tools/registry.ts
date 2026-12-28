@@ -2,12 +2,16 @@
  * Tool registry for managing and converting tool definitions
  */
 
+import { describeBuiltInAction } from '../actions/definitions';
 import type { ToolDefinition, ToolParameters, ToolExecution } from './types';
 
 /**
  * Generate a smart message from tool name and args when no custom generator exists
  */
 function generateSmartMessage(name: string, args: Record<string, unknown>): string {
+  const builtIn = describeBuiltInAction(name, args);
+  if (builtIn) return `${builtIn}.`;
+
   const argValues = Object.values(args);
   const primaryArg = argValues[0];
   const argStr = primaryArg && typeof primaryArg === 'string' ? ` **${primaryArg}**` : '';

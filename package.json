@@ -1,7 +1,7 @@
 {
   "name": "ai-site-pilot",
-  "version": "0.7.0",
-  "description": "AI chat widget that can control and navigate your website. Works with any model through Vercel AI Gateway or any OpenAI-compatible API, using your own key.",
+  "version": "0.8.0",
+  "description": "AI chat widget that can control and navigate your website. Works on any site with a script tag or as a React component, with any model and your own key.",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
@@ -26,7 +26,18 @@
       "import": "./dist/hooks/index.mjs",
       "require": "./dist/hooks/index.js"
     },
-    "./styles.css": "./dist/styles.css"
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "import": "./dist/node/index.mjs",
+      "require": "./dist/node/index.js"
+    },
+    "./widget": {
+      "types": "./dist/widget/index.d.mts",
+      "import": "./dist/widget/index.mjs"
+    },
+    "./widget.js": "./dist/widget.js",
+    "./styles.css": "./dist/styles.css",
+    "./standalone.css": "./dist/standalone.css"
   },
   "files": [
     "dist",
@@ -35,11 +46,15 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsup && cp src/styles.css dist/styles.css",
+    "build": "rm -rf dist && tsup && node scripts/build-css.mjs",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build",
-    "test": "npm run build && node --test"
+    "test": "npm run build && node --test test/*.test.mjs",
+    "test:browser": "npm run build && node --test e2e/*.test.mjs",
+    "test:live": "npm run build && node --test e2e/live.mjs",
+    "test:examples": "npm run build && node scripts/examples.mjs test",
+    "example": "npm run build && node scripts/examples.mjs dev"
   },
   "keywords": [
     "ai",
@@ -81,9 +96,25 @@
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "express": "^5.3.0",
+    "htmlparser2": "^12.0.0",
+    "playwright": "^1.63.0",
+    "postcss": "^8.5.35",
+    "preact": "^11.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "tailwindcss": "^3.4.19",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3"
+  },
+  "jsdelivr": "./dist/widget.js",
+  "unpkg": "./dist/widget.js",
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
   }
 }

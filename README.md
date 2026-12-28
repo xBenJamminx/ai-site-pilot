@@ -9,26 +9,99 @@ Works with any model: Claude, GPT, Gemini, DeepSeek and more through [Vercel AI 
 
 ## Features
 
+- 🔌 **Any website** - One script tag, or a React component. The backend runs on any JavaScript server
+- 📖 **Reads your site** - Give it your address and it answers from your pages
+- 🧭 **Built-in actions** - Go to a page, scroll to a section, highlight something, without code
 - 🎯 **Tool System** - Define custom actions the AI can take on your site
 - 🌊 **Streaming** - Real-time streaming responses
 - 🤖 **Any model** - Claude Haiku 5.5 by default; switch to DeepSeek, GPT, Gemini or any other model with one string
 - 💬 **Always answers** - after a tool call the AI follows up in words instead of going silent
 - 💸 **Cheap to run** - defaults to a low-cost model, and visitor input is size-limited
 - 🎤 **Speech** - Voice input and text-to-speech output
-- 🎨 **Themeable** - CSS variables for easy customization
+- 🎨 **Themeable** - Color presets, your own colors, and no Tailwind needed
 - 📱 **Responsive** - Works on all screen sizes
 
+## Quick start in 2 minutes
+
+Works on any site: plain HTML, WordPress, Webflow, Shopify, or any framework. You need one server endpoint, which keeps your API key private, and one script tag.
+
+**1. Add the endpoint.** It reads your site by itself, so there is no content to write:
+
+```js
+import { createHandler } from 'ai-site-pilot/api';
+
+const chat = createHandler({
+  apiKey: process.env.AI_GATEWAY_API_KEY,
+  site: 'https://www.example.com',
+  // Only needed when the endpoint is on another domain than the site
+  allowedOrigins: ['https://www.example.com'],
+});
+```
+
+`chat` takes a standard `Request` and returns a `Response`, so it fits any server. If your site has no server, deploy the [Cloudflare Workers example](examples/hono-cloudflare), then use its address below. For the rest, see [Backends](#backends).
+
+**2. Add the tag** to every page:
+
+```html
+<script
+  src="https://cdn.jsdelivr.net/npm/ai-site-pilot@0.8/dist/widget.js"
+  data-api-endpoint="https://your-endpoint.example.com/api/chat"
+  data-title="Ask us anything"
+  data-accent="blue"
+  data-suggestions="What do you offer? | Show me the prices"
+  defer
+></script>
+```
+
+- **WordPress:** a plugin that adds code to the header, or your theme's `functions.php`
+- **Webflow:** Site settings > Custom code > Footer code
+- **Shopify:** Online Store > Themes > Edit code > `theme.liquid`, before `</body>`
+
+The assistant can now answer from your pages, open them, scroll to sections and highlight things. See [Script tag](#script-tag) for all settings.
+
+### Or have your AI coding agent do it
+
+Paste this into Claude Code, Cursor or another coding agent, in your site's repository:
+
+```text
+Add the ai-site-pilot chat widget to this site.
+Read https://github.com/xBenJamminx/ai-site-pilot/blob/main/README.md first and follow it.
+
+1. Find out what this site is built with, where its shared layout is and whether it has a server.
+2. Backend: install ai-site-pilot and add a POST endpoint at /api/chat with createHandler from
+   'ai-site-pilot/api'. Copy the matching folder in the package repository's /examples. If the site
+   has no server, set up the examples/hono-cloudflare worker instead, with allowedOrigins set to this
+   site's address. Don't deploy it: tell me how.
+3. Content: if the site's content lives in data files, import them into siteContent. Otherwise set
+   site to the public address of this site.
+4. Widget: in a React app, render <SitePilot> once in the root layout with onNavigate connected to
+   the router. Import 'ai-site-pilot/styles.css' if the site uses Tailwind and scans the package,
+   'ai-site-pilot/standalone.css' otherwise. In any other site, use the script tag or init() from
+   'ai-site-pilot/widget'.
+5. Match theme.accentColor to the site's main color and write 3 suggested questions its visitors
+   would ask.
+6. Never put the API key in client code or commit it. Read it from AI_GATEWAY_API_KEY and tell me
+   where to set it.
+7. Don't add actions that submit forms, buy or delete anything unless I ask for them.
+8. Start the site, send the chat a message, ask it to open a page, and show me what changed.
+```
+
 ## Installation
+
+For React, or for the backend of any site:
 
 ```bash
 npm install ai-site-pilot
 ```
 
-## Setup
+### Styles
 
-### Tailwind CSS Configuration (Required)
+Import one of these stylesheets next to `<SitePilot />`. The script tag needs neither.
 
-Add ai-site-pilot to your Tailwind content config so classes are generated:
+| Your site | Import |
+|---|---|
+| Doesn't use Tailwind | `ai-site-pilot/standalone.css`. Nothing to configure. |
+| Uses Tailwind | `ai-site-pilot/styles.css`, and let Tailwind scan the package as below. `standalone.css` works too, without the scan. |
 
 **Tailwind v4** (CSS-based config):
 ```css
@@ -49,17 +122,9 @@ module.exports = {
 }
 ```
 
-**Without this, the button text ("Ask AI") and other responsive styles won't work correctly.**
+Everything in `standalone.css` is limited to the widget, so it doesn't change the rest of your page. The theme props and CSS variables work the same with both.
 
-### Import Styles
-
-Make sure to import the CSS file in your component:
-
-```tsx
-import 'ai-site-pilot/styles.css';
-```
-
-## Quick Start
+## Quick start with React and Next.js
 
 ### 1. Get an API Key
 
@@ -104,7 +169,7 @@ You can navigate users to different sections using the navigate tool.`,
 
 import { useRouter } from 'next/navigation';
 import { SitePilot } from 'ai-site-pilot';
-import 'ai-site-pilot/styles.css';
+import 'ai-site-pilot/standalone.css';  // Or styles.css with Tailwind, see Styles
 
 export function ChatWidget() {
   const router = useRouter();
@@ -142,6 +207,136 @@ Never commit `.env.local` or expose the key to client code. The handler only rea
 
 That's it!
 
+## Backends
+
+`createHandler` returns a function from a standard `Request` to a standard `Response`. Every example below is a complete project that is built and tested with each change:
+
+| Server | The endpoint | Example |
+|---|---|---|
+| Next.js | `export const POST = createHandler({ ... })` | [nextjs](examples/nextjs) |
+| React Router, Remix | `export const action = ({ request }) => chat(request)` | [react-router](examples/react-router) |
+| Astro | `export const POST = ({ request }) => chat(request)` | [astro](examples/astro) |
+| SvelteKit | `export const POST = ({ request }) => chat(request)` | [sveltekit](examples/sveltekit) |
+| Hono, Cloudflare Workers | `app.all('/api/chat', (c) => chat(c.req.raw))` | [hono-cloudflare](examples/hono-cloudflare) |
+| Express, plain Node | `app.post('/api/chat', toNodeHandler(chat))` | [express](examples/express) |
+
+`toNodeHandler` comes from `ai-site-pilot/node` and works with or without `express.json()`.
+
+The key is read from `AI_GATEWAY_API_KEY` where the server has `process.env`. Astro, SvelteKit and Cloudflare Workers keep settings elsewhere: pass `apiKey`, as their examples do.
+
+**Site and endpoint on different domains:** list the site in `allowedOrigins`, and send `OPTIONS` requests to the same handler (`app.all` does). Browsers on other sites are then refused.
+
+`allowedOrigins` keeps other websites out, not scripts, which can send any `Origin` they like. Like every public AI endpoint, yours should also have a rate limit from your host, and a spending limit on the API key.
+
+## Script tag
+
+Settings go in `data-` attributes, or in `window.SitePilotConfig` when there are more of them. The attributes win where both are set.
+
+```html
+<script>
+  window.SitePilotConfig = {
+    apiEndpoint: '/api/chat',
+    title: 'Ask Acme',
+    subtitle: 'Ready to help',
+    avatar: '/logo.png',
+    welcomeMessage: 'Hi! How can I help?',
+    suggestions: ['Show me the plans', { text: 'Contact', icon: '📧' }],
+    theme: { accentColor: '#8b5cf6', position: 'bottom-left' },
+    features: { clearChat: true },
+    // Your own tools: a handler for each name you gave to defineTool
+    actions: {
+      open_plan: ({ id }) => document.getElementById(id).showModal(),
+    },
+    // Only for sites that change page without a reload
+    onNavigate: (href) => myRouter.push(href),
+  };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/ai-site-pilot@0.8/dist/widget.js" defer></script>
+```
+
+Attributes: `data-api-endpoint`, `data-title`, `data-subtitle`, `data-accent` (a preset or a hex color), `data-position`, `data-suggestions` (separated by `|`), `data-welcome-message`, `data-placeholder`, `data-avatar` and `data-open`.
+
+The script is about 64 KB gzipped, with Preact inside. It runs in a Shadow DOM, so your site's styles and the widget's don't affect each other. The conversation is kept in the browser tab, so it survives a page load. Turn that off with `persist: false`.
+
+**JavaScript API**, on `window.SitePilot`:
+
+| Call | What it does |
+|---|---|
+| `registerAction(name, handler)` | Handles one of your tools. Returns a function that removes it. |
+| `init(config)` | Starts the chat, or replaces it with new settings |
+| `open()`, `close()`, `toggle()` | Control the panel, for example from your own button |
+| `destroy()` | Removes the chat |
+
+The script fires a `sitepilot:ready` event on `window` once the API is there.
+
+**With a bundler and no React** (Vue, Svelte, Astro and so on), import the same thing:
+
+```js
+import { init, registerAction } from 'ai-site-pilot/widget';
+
+init({ apiEndpoint: '/api/chat', onNavigate: (href) => router.push(href) });
+```
+
+## Automatic site reading
+
+With `site`, the handler reads your public pages and tells the AI about them. It starts from `sitemap.xml`, or follows the links on the start page when there is none.
+
+```typescript
+import { createHandler, createSiteReader } from 'ai-site-pilot/api';
+
+const site = createSiteReader({
+  url: 'https://www.example.com',
+  exclude: ['/blog', '/legal'],
+  refreshMinutes: 60,
+  // Limits, with their defaults
+  maxPages: 25,
+  maxPageLength: 3000,     // Characters kept from one page
+  maxTotalLength: 30_000,  // Characters kept from all pages together
+  maxPageBytes: 1_000_000,
+  timeoutMs: 20_000,
+});
+
+export const POST = createHandler({ site });
+
+// Read it again right away, for example from a webhook when you publish
+await site.refresh();
+```
+
+`site: 'https://www.example.com'` does the same with the defaults, and `POST.refreshSite()` refreshes it.
+
+**What you write yourself wins.** Fields in `siteContent` replace what was read, and the pages stay available next to them. With `systemPrompt`, your prompt is used as is, with the pages below it.
+
+```typescript
+createHandler({
+  site: 'https://www.example.com',
+  siteContent: { name: 'Acme', personality: 'playful', additionalContext: 'We are closed in August.' },
+});
+```
+
+Good to know:
+
+- It follows `robots.txt` (as `ai-site-pilot`, or `*`), `noindex` and `nofollow`, stays on your site, and never opens links that do something, such as `/logout` or `/cart/add`.
+- It reads what any visitor can see, without cookies or keys. What it read stays on the server, but the AI can quote it, so leave a page out if it shouldn't.
+- Pages that only show their content after JavaScript runs come out empty. Describe those in `siteContent`.
+- The first visitor after a server starts waits for the first read, 10 seconds at most. The result is kept in memory, so each serverless instance reads the site once.
+- The text goes to the model with every message. The default limit is about 7,500 tokens. For a large catalog, add a search tool instead of raising it.
+
+## Built-in actions
+
+These work without any code. They are on when you use `site`. Otherwise turn them on with `builtInActions: true`, or turn them off with `false`.
+
+| Action | What it does |
+|---|---|
+| `pilot_go_to_page` | Opens a page of your site, at a section if asked |
+| `pilot_scroll_to_section` | Scrolls to a section by its id or heading text |
+| `pilot_highlight` | Scrolls to an element and outlines it for a few seconds. It doesn't click it. |
+
+They only open pages on your own site, and refuse addresses that do something when opened, such as `/logout`, `/delete` or `/cart/add`. When the handler knows your pages, it also refuses paths that don't exist. Nothing built in submits a form, buys or deletes. If you want that, define your own tool for it.
+
+In React, pass `onNavigate` so pages open without a reload. Without a client-side router, set `persist` to keep the conversation across page loads.
+
+To replace one, handle its name in `onToolCall` and return `true`, or use `registerAction` with the script tag.
+
 ## Available Models
 
 Change the `model` string to switch models. Any model on AI Gateway works; these were tested with the built-in tool loop:
@@ -169,7 +364,7 @@ See all models at [vercel.com/ai-gateway/models](https://vercel.com/ai-gateway/m
 
 ### `createHandler()`
 
-Creates a Next.js API route handler. You can use either `systemPrompt` (manual) or `siteContent` (auto-generated).
+Creates the chat endpoint, for Next.js or [any other server](#backends). Use `site` (reads your site), `siteContent` (your own data) or `systemPrompt` (manual).
 
 **Option 1: Auto-generated prompt with `siteContent`** (Recommended)
 
@@ -217,7 +412,8 @@ export const POST = createHandler({
 
 ```typescript
 createHandler({
-  // Content (use ONE of these)
+  // Content (use one of these, or site together with one of the others)
+  site: 'https://www.example.com',  // Read your site
   siteContent: { ... },        // Auto-generate prompt from your content
   systemPrompt: '...',         // Or write your own prompt
 
@@ -226,6 +422,8 @@ createHandler({
   baseURL: 'https://ai-gateway.vercel.sh/v1',  // Or any OpenAI-compatible API
   model: 'anthropic/claude-haiku-5.5',         // Any model ID your provider serves
   tools: [myTool1, myTool2],
+  builtInActions: true,        // Go to page, scroll and highlight. On by default with site
+  allowedOrigins: ['https://www.example.com'],  // Other domains that may use this endpoint
   effort: 'low',               // Reasoning effort for models that think first
   temperature: undefined,      // Only sent when set; some models reject it
   maxTokens: 2048,
@@ -260,6 +458,9 @@ Main chat widget component.
   welcomeMessage="Hi! How can I help?"
   placeholder="Type a message..."
   defaultOpen={false}
+  persist={false}              // Keep the conversation across page loads
+  open={isOpen}                // Optional: control the panel yourself
+  onOpenChange={setIsOpen}
 />
 ```
 
@@ -353,10 +554,16 @@ const generateFallback = createFallbackMessageGenerator({
 
 ## Requirements
 
-- React 18+ or React 19
-- Next.js 13+ (for API routes)
-- Tailwind CSS (for responsive styles)
+- For the backend: any JavaScript server with standard `fetch`, such as Node 20.3+, Deno, Bun or Cloudflare Workers
+- For `<SitePilot />`: React 18 or 19. The script tag and `ai-site-pilot/widget` don't need React.
 - An API key for [Vercel AI Gateway](https://vercel.com/ai-gateway) or any OpenAI-compatible API
+
+## Upgrading from 0.7
+
+Nothing to change: 0.7 code works as it is, and the new features are off until you use them. Two things you may want to do:
+
+- Without Tailwind, or to drop its scan of this package, import `ai-site-pilot/standalone.css` instead of `styles.css`.
+- If you built your own "go to page" or "scroll to section" tools, you can replace them with `builtInActions: true`.
 
 ## Upgrading from 0.6
 
@@ -386,7 +593,7 @@ createHandler({
 
 ### Button only shows icon, no "Ask AI" text
 
-Your Tailwind config isn't scanning the package.
+The widget's layout styles are missing. Import `ai-site-pilot/standalone.css`, or if you use `styles.css`, let Tailwind scan the package.
 
 **Tailwind v4**: Add to your CSS:
 ```css
