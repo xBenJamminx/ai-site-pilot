@@ -1,0 +1,84 @@
+/*
+ * Base styles for sites without Tailwind. Tailwind's own reset covers whole
+ * pages, so this one is limited to the widget. scripts/build-css.mjs adds
+ * .pilot-container to every selector except the container itself.
+ */
+
+.pilot-container {
+  line-height: 1.5;
+  text-align: left;
+  letter-spacing: normal;
+  text-transform: none;
+  font-weight: 400;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0 solid;
+}
+
+:where(button, input) {
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: none;
+  color: inherit;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  min-width: 0;
+  min-height: 0;
+  width: auto;
+  height: auto;
+  appearance: none;
+}
+
+:where(button) {
+  cursor: pointer;
+}
+
+:where(button:disabled) {
+  cursor: default;
+}
+
+:where(svg) {
+  display: block;
+  vertical-align: middle;
+}
+
+:where(a) {
+  color: inherit;
+  text-decoration: inherit;
+}
+
+/* Markdown in answers */
+.pilot-prose :where(ul, ol) {
+  margin: 0.375rem 0;
+  padding-left: 1.25rem;
+}
+
+.pilot-prose :where(ul) {
+  list-style: disc;
+}
+
+.pilot-prose :where(ol) {
+  list-style: decimal;
+}
+
+.pilot-prose :where(h1, h2, h3, h4) {
+  margin: 0.75rem 0 0.375rem;
+  font-size: 1em;
+  font-weight: 600;
+}
+
+.pilot-prose :where(pre) {
+  margin: 0.5rem 0;
+  overflow-x: auto;
+}
+
+.pilot-prose :where(a:not(.pilot-link-internal)) {
+  text-decoration: underline;
+}
