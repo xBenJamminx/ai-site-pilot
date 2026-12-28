@@ -69,6 +69,13 @@ interface BaseHandlerConfig {
   limits?: Partial<typeof DEFAULT_LIMITS>;
   /** Extra fields merged into every request body, for provider-specific options */
   extraBody?: Record<string, unknown>;
+  /**
+   * Other sites that may call this endpoint from the browser, for when the
+   * widget and the API live on different domains: ['https://www.example.com'],
+   * or '*' for any site. Setting it turns on CORS and refuses browsers on every
+   * other origin. Route OPTIONS requests to the same handler.
+   */
+  allowedOrigins?: string[] | '*';
 }
 
 interface HandlerConfigWithPrompt extends BaseHandlerConfig {
@@ -117,6 +124,44 @@ class UpstreamError extends Error {
   constructor(public status: number) {
     super(`Upstream HTTP ${status}`);
   }
+}
+
+/** Read an environment variable, also on runtimes that have no `process` */
+function readEnv(read: () => string | undefined): string | undefined {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether the browser's Origin is the site this endpoint itself runs on */
+function isOwnOrigin(req: Request, origin: string): boolean {
+  let host: string;
+  try {
+    host = new URL(origin).host;
+  } catch {
+    return false;
+  }
+  // Behind a proxy the request URL can hold an internal host name
+  return [new URL(req.url).host, req.headers.get('host'), req.headers.get('x-forwarded-host')].includes(host);
+}
+
+/** CORS headers for this request, or null when its origin is not allowed */
+function getCorsHeaders(req: Request, allowed: string[] | '*' | undefined): Record<string, string> | null {
+  if (!allowed) return {};
+  const origin = req.headers.get('origin');
+  // Without an Origin header the caller is not a browser on another site
+  if (!origin) return { Vary: 'Origin' };
+  const isAllowed = allowed === '*' || allowed.some((o) => o.replace(/\/+$/, '') === origin);
+  if (!isAllowed) return isOwnOrigin(req, origin) ? { Vary: 'Origin' } : null;
+  return {
+    'Access-Control-Allow-Origin': allowed === '*' ? '*' : origin,
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  };
 }
 
 function jsonError(message: string, status: number): Response {
@@ -219,6 +264,8 @@ interface UpstreamRequest {
   url: string;
   apiKey: string;
   body: Record<string, unknown>;
+  /** Aborted when the visitor disconnects, so the model stops too */
+  signal: AbortSignal;
 }
 
 async function streamConversation(
@@ -239,6 +286,7 @@ async function streamConversation(
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ ...request.body, messages, stream: true }),
+      signal: request.signal,
     });
     if (!response.ok || !response.body) throw new UpstreamError(response.status);
 
@@ -312,7 +360,10 @@ async function streamConversation(
 }
 
 /**
- * Create a Next.js API route handler that works with any model.
+ * Create a chat handler that works with any model, on any server that speaks the
+ * standard Request and Response: Next.js, React Router, Astro, SvelteKit, Hono,
+ * Cloudflare Workers, Deno, Bun. For Express and plain Node servers, wrap it with
+ * `toNodeHandler` from 'ai-site-pilot/node'.
  *
  * By default requests go through Vercel AI Gateway with your own key:
  * set AI_GATEWAY_API_KEY (on Vercel the project's OIDC token also works).
@@ -320,7 +371,7 @@ async function streamConversation(
  *
  * @example
  * ```ts
- * // app/api/chat/route.ts
+ * // Next.js: app/api/chat/route.ts
  * import { createHandler } from 'ai-site-pilot/api';
  *
  * export const POST = createHandler({
@@ -354,13 +405,13 @@ export function createHandler(config: HandlerConfig) {
     ...extraBody,
   };
 
-  return async function POST(req: Request): Promise<Response> {
+  async function handleChat(req: Request): Promise<Response> {
     // Read per request: the OIDC token rotates. On Vercel it arrives as a
     // request header; locally `vercel env pull` provides the env var.
     const apiKey = config.apiKey || (isGateway
-      ? process.env.AI_GATEWAY_API_KEY
+      ? readEnv(() => process.env.AI_GATEWAY_API_KEY)
         || req.headers.get('x-vercel-oidc-token')
-        || process.env.VERCEL_OIDC_TOKEN
+        || readEnv(() => process.env.VERCEL_OIDC_TOKEN)
       : undefined);
     if (!apiKey) {
       return jsonError(
@@ -388,17 +439,20 @@ export function createHandler(config: HandlerConfig) {
 
     const messages: ChatMessage[] = [{ role: 'system', content: systemPrompt }, ...conversation];
     const sse = createSSEEncoder();
+    const abort = new AbortController();
     const stream = new ReadableStream({
       async start(controller) {
         try {
           await streamConversation(
             controller,
             sse,
-            { url: `${baseURL}/chat/completions`, apiKey, body },
+            { url: `${baseURL}/chat/completions`, apiKey, body, signal: abort.signal },
             messages,
             chatTools.length > 0
           );
         } catch (error) {
+          // The visitor left: there is nobody to answer
+          if (abort.signal.aborted) return;
           // Log the status only: upstream error bodies can echo request details
           if (error instanceof UpstreamError) {
             console.error(`Model API error: HTTP ${error.status}`);
@@ -410,8 +464,21 @@ export function createHandler(config: HandlerConfig) {
           controller.close();
         }
       },
+      cancel() {
+        abort.abort();
+      },
     });
 
     return new Response(stream, { headers: getSSEHeaders() });
+  }
+
+  return async function POST(req: Request): Promise<Response> {
+    const cors = getCorsHeaders(req, config.allowedOrigins);
+    if (!cors) return jsonError('This site is not allowed to use this endpoint.', 403);
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+
+    const response = await handleChat(req);
+    for (const [name, value] of Object.entries(cors)) response.headers.set(name, value);
+    return response;
   };
 }

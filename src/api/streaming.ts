@@ -39,8 +39,9 @@ export function createSSEEncoder() {
 export function getSSEHeaders(): HeadersInit {
   return {
     'Content-Type': 'text/event-stream',
-    'Cache-Control': 'no-cache',
-    'Connection': 'keep-alive',
+    // no-transform keeps proxies and compression middleware from buffering the stream
+    'Cache-Control': 'no-cache, no-transform',
+    'X-Accel-Buffering': 'no',
   };
 }
 
