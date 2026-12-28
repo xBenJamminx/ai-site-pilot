@@ -52,6 +52,7 @@
     "prepublishOnly": "npm run build",
     "test": "npm run build && node --test test/*.test.mjs",
     "test:browser": "npm run build && node --test e2e/*.test.mjs",
+    "test:live": "npm run build && node --test e2e/live.mjs",
     "test:examples": "npm run build && node scripts/examples.mjs test",
     "example": "npm run build && node scripts/examples.mjs dev"
   },

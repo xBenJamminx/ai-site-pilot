@@ -25,9 +25,10 @@ const body = {
   '/pricing': `<h1>Pricing</h1>${spacer}<h2>Plans &amp; costs</h2>${spacer}`,
 };
 
-export async function setup() {
+/** Pass your own handler settings and pages to use something else than the mock model */
+export async function setup({ handlerConfig, pages = body } = {}) {
   const model = await mockModel();
-  const chat = toNodeHandler(createHandler({ baseURL: model.baseURL, apiKey: 'k', model: 'm', systemPrompt: 'P', builtInActions: true, allowedOrigins: '*' }));
+  let chat;
   const assets = {
     '/widget.js': ['text/javascript', await readFile(new URL('widget.js', dist))],
     '/widget.mjs': ['text/javascript', await readFile(new URL('widget/index.mjs', dist))],
@@ -40,10 +41,12 @@ export async function setup() {
     const { pathname } = new URL(req.url, 'http://x');
     if (pathname === '/api/chat') return chat(req, res);
     if (assets[pathname]) return res.writeHead(200, { 'Content-Type': assets[pathname][0] }).end(assets[pathname][1]);
-    if (!body[pathname]) return res.writeHead(404).end();
+    if (!pages[pathname]) return res.writeHead(404).end();
     res.writeHead(200, { 'Content-Type': 'text/html', ...headers });
-    res.end(`<!doctype html><html><head><meta name="viewport" content="width=device-width">${head}</head><body>${body[pathname]}</body></html>`);
+    res.end(`<!doctype html><html><head><meta name="viewport" content="width=device-width">${head}</head><body>${pages[pathname]}</body></html>`);
   });
+  chat = toNodeHandler(createHandler(handlerConfig?.(site.origin)
+    ?? { baseURL: model.baseURL, apiKey: 'k', model: 'm', systemPrompt: 'P', builtInActions: true, allowedOrigins: '*' }));
   const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
   const browser = await chromium.launch({ executablePath });
 
